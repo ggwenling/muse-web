@@ -1,3 +1,5 @@
+import { Badge } from '@/components/arc/badge/badge'
+
 const sections = [
   { id: 'subscriptions', name: '订阅' },
   { id: 'todos', name: '待办' },
@@ -40,7 +42,7 @@ export default function App() {
               <h2 id={`${id}-heading`} className="mb-2 text-base font-semibold">
                 {name}
               </h2>
-              <p className="text-sm text-slate-600">暂无{name}</p>
+              <Badge>{`暂无${name}`}</Badge>
             </section>
           ))}
         </div>

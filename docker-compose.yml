@@ -27,6 +27,7 @@ services:
         CMD ["node", "apps/api/dist/index.js"]
     environment:
       NODE_ENV: production
+      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL to a persistent PostgreSQL connection string}
       HOST: 0.0.0.0
     ports:
       - "127.0.0.1:8080:3001"
