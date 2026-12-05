@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { motion } from 'motion/react'
 import type { ReminderEvent, Subscription, Todo } from '@muse/shared'
-import { motionTokens } from '@/components/arc/lib/motion-tokens'
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { Button } from '@/components/ui/button'
+import { Card } from '@/components/ui/card'
 import {
   BellIcon,
   CalendarIcon,
@@ -105,16 +107,13 @@ export function HomePage({ onNavigate }: { onNavigate: (target: HomeNavigateTarg
     return (
       <div className="mx-auto max-w-3xl px-4 pb-28 pt-6">
         <h1 className="text-3xl font-bold tracking-tight text-slate-900">首页</h1>
-        <div role="alert" className="mt-6 rounded-2xl border border-red-200 bg-red-50 p-5">
-          <p className="text-slate-900">{error || '加载失败，请重试'}</p>
-          <button
-            type="button"
-            onClick={() => void load()}
-            className="mt-3 min-h-11 rounded-lg bg-slate-900 px-4 py-2.5 text-base font-medium text-white"
-          >
+        <Alert variant="destructive" className="mt-6">
+          <AlertTitle>加载失败</AlertTitle>
+          <AlertDescription>{error || '加载失败，请重试'}</AlertDescription>
+          <Button type="button" onClick={() => void load()} className="mt-3 min-h-11">
             重试
-          </button>
-        </div>
+          </Button>
+        </Alert>
       </div>
     )
   }
@@ -129,14 +128,16 @@ export function HomePage({ onNavigate }: { onNavigate: (target: HomeNavigateTarg
       {/* Header */}
       <header className="flex items-center justify-between">
         <h1 className="text-3xl font-bold tracking-tight text-slate-900">首页</h1>
-        <button
+        <Button
           type="button"
+          variant="outline"
+          size="icon"
           aria-label="添加订阅"
           onClick={() => onNavigate('subscriptions')}
-          className="flex min-h-11 min-w-11 items-center justify-center rounded-full bg-white text-slate-700 shadow-sm ring-1 ring-slate-200"
+          className="min-h-11 min-w-11 rounded-full"
         >
           <PlusIcon width={20} height={20} />
-        </button>
+        </Button>
       </header>
 
       {/* Profile */}
@@ -154,40 +155,40 @@ export function HomePage({ onNavigate }: { onNavigate: (target: HomeNavigateTarg
       <motion.div
         initial="hidden"
         animate="show"
-        variants={{ hidden: {}, show: { transition: { staggerChildren: motionTokens.stagger.item } } }}
+        variants={{ hidden: {}, show: { transition: { staggerChildren: 0.035 } } }}
         className="mt-6 space-y-6"
       >
         {/* Stats grid */}
         <motion.section
           variants={{
             hidden: { opacity: 0, y: 8 },
-            show: { opacity: 1, y: 0, transition: { duration: motionTokens.duration.standard, ease: [...motionTokens.ease.enter] } },
+            show: { opacity: 1, y: 0, transition: { duration: 0.2, ease: [0.16, 1, 0.3, 1] } },
           }}
           aria-label="数据概览"
         >
           <div className="grid grid-cols-2 gap-3">
-            <div className="rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-200">
+            <Card className="p-4">
               <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-emerald-100 text-emerald-600">
                 <LayersIcon width={20} height={20} />
               </span>
               <p className="mt-3 text-2xl font-bold text-slate-900">{activeSubscriptions.length}</p>
               <p className="mt-0.5 text-sm text-slate-500">本月订阅</p>
-            </div>
-            <div className="rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-200">
+            </Card>
+            <Card className="p-4">
               <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-blue-100 text-blue-600">
                 <CheckSquareIcon width={20} height={20} />
               </span>
               <p className="mt-3 text-2xl font-bold text-slate-900">{incompleteTodos.length}</p>
               <p className="mt-0.5 text-sm text-slate-500">未完成待办</p>
-            </div>
-            <div className="rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-200">
+            </Card>
+            <Card className="p-4">
               <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-amber-100 text-amber-600">
                 <BellIcon width={20} height={20} />
               </span>
               <p className="mt-3 text-2xl font-bold text-slate-900">{reminders.length}</p>
               <p className="mt-0.5 text-sm text-slate-500">待处理提醒</p>
-            </div>
-            <div className="rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-200">
+            </Card>
+            <Card className="p-4">
               <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-indigo-100 text-indigo-600">
                 <WalletIcon width={20} height={20} />
               </span>
@@ -197,7 +198,7 @@ export function HomePage({ onNavigate }: { onNavigate: (target: HomeNavigateTarg
               <p className="mt-0.5 text-sm text-slate-500">
                 本月订阅合计{dashboard.monthlyTotalComplete ? '' : '（汇率暂不可用）'}
               </p>
-            </div>
+            </Card>
           </div>
         </motion.section>
 
@@ -205,96 +206,100 @@ export function HomePage({ onNavigate }: { onNavigate: (target: HomeNavigateTarg
         <motion.section
           variants={{
             hidden: { opacity: 0, y: 8 },
-            show: { opacity: 1, y: 0, transition: { duration: motionTokens.duration.standard, ease: [...motionTokens.ease.enter] } },
+            show: { opacity: 1, y: 0, transition: { duration: 0.2, ease: [0.16, 1, 0.3, 1] } },
           }}
           aria-labelledby="today-focus-heading"
         >
-          <button
-            type="button"
-            onClick={() => onNavigate('todos')}
-            className="flex w-full items-center gap-3 rounded-2xl bg-white p-4 text-left shadow-sm ring-1 ring-slate-200"
-          >
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-100 text-blue-600">
-              <TargetIcon width={22} height={22} />
-            </span>
-            <span className="min-w-0 flex-1">
-              <span id="today-focus-heading" className="block text-base font-semibold text-slate-900">
-                今日重点
+          <Card>
+            <button
+              type="button"
+              onClick={() => onNavigate('todos')}
+              className="flex w-full items-center gap-3 p-4 text-left"
+            >
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-100 text-blue-600">
+                <TargetIcon width={22} height={22} />
               </span>
-              <span className="mt-0.5 block truncate text-sm text-slate-500">{todayFocus}</span>
-            </span>
-            <ChevronRightIcon width={20} height={20} className="shrink-0 text-slate-400" />
-          </button>
+              <span className="min-w-0 flex-1">
+                <span id="today-focus-heading" className="block text-base font-semibold text-slate-900">
+                  今日重点
+                </span>
+                <span className="mt-0.5 block truncate text-sm text-slate-500">{todayFocus}</span>
+              </span>
+              <ChevronRightIcon width={20} height={20} className="shrink-0 text-slate-400" />
+            </button>
+          </Card>
         </motion.section>
 
         {/* Next-up summaries: one line per section, details live in the tabs */}
         <motion.section
           variants={{
             hidden: { opacity: 0, y: 8 },
-            show: { opacity: 1, y: 0, transition: { duration: motionTokens.duration.standard, ease: [...motionTokens.ease.enter] } },
+            show: { opacity: 1, y: 0, transition: { duration: 0.2, ease: [0.16, 1, 0.3, 1] } },
           }}
           aria-label="各模块概览"
         >
-          <ul className="overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-slate-200">
-            <li className="border-b border-slate-200">
-              <button
-                type="button"
-                onClick={() => onNavigate('subscriptions')}
-                className="flex min-h-11 w-full items-center gap-3 px-4 py-3 text-left"
-              >
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-emerald-100 text-emerald-600">
-                  <LayersIcon width={18} height={18} />
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block text-base font-medium text-slate-900">订阅</span>
-                  <span className="mt-0.5 block truncate text-sm text-slate-500">
-                    {nextSubscription
-                      ? `下一笔：${nextSubscription.name} · ${formatDateShort(nextSubscription.renewalDate)}续费`
-                      : '暂无订阅'}
+          <Card className="overflow-hidden">
+            <ul>
+              <li className="border-b border-slate-200">
+                <button
+                  type="button"
+                  onClick={() => onNavigate('subscriptions')}
+                  className="flex min-h-11 w-full items-center gap-3 px-4 py-3 text-left"
+                >
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-emerald-100 text-emerald-600">
+                    <LayersIcon width={18} height={18} />
                   </span>
-                </span>
-                <ChevronRightIcon width={20} height={20} className="shrink-0 text-slate-400" />
-              </button>
-            </li>
-            <li className="border-b border-slate-200">
-              <button
-                type="button"
-                onClick={() => onNavigate('todos')}
-                className="flex min-h-11 w-full items-center gap-3 px-4 py-3 text-left"
-              >
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-blue-100 text-blue-600">
-                  <CheckSquareIcon width={18} height={18} />
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block text-base font-medium text-slate-900">待办</span>
-                  <span className="mt-0.5 block truncate text-sm text-slate-500">
-                    {urgentTodo ? `最紧急：${urgentTodo.title} · ${dueLabel(urgentTodo)}` : '暂无待办'}
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-base font-medium text-slate-900">订阅</span>
+                    <span className="mt-0.5 block truncate text-sm text-slate-500">
+                      {nextSubscription
+                        ? `下一笔：${nextSubscription.name} · ${formatDateShort(nextSubscription.renewalDate)}续费`
+                        : '暂无订阅'}
+                    </span>
                   </span>
-                </span>
-                <ChevronRightIcon width={20} height={20} className="shrink-0 text-slate-400" />
-              </button>
-            </li>
-            <li>
-              <button
-                type="button"
-                onClick={() => onNavigate('schedule')}
-                className="flex min-h-11 w-full items-center gap-3 px-4 py-3 text-left"
-              >
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-violet-100 text-violet-600">
-                  <CalendarIcon width={18} height={18} />
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block text-base font-medium text-slate-900">日程</span>
-                  <span className="mt-0.5 block truncate text-sm text-slate-500">
-                    {nextReminder
-                      ? `最近提醒：${nextReminder.title} · ${formatDateShort(nextReminder.date)}`
-                      : '暂无提醒'}
+                  <ChevronRightIcon width={20} height={20} className="shrink-0 text-slate-400" />
+                </button>
+              </li>
+              <li className="border-b border-slate-200">
+                <button
+                  type="button"
+                  onClick={() => onNavigate('todos')}
+                  className="flex min-h-11 w-full items-center gap-3 px-4 py-3 text-left"
+                >
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-blue-100 text-blue-600">
+                    <CheckSquareIcon width={18} height={18} />
                   </span>
-                </span>
-                <ChevronRightIcon width={20} height={20} className="shrink-0 text-slate-400" />
-              </button>
-            </li>
-          </ul>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-base font-medium text-slate-900">待办</span>
+                    <span className="mt-0.5 block truncate text-sm text-slate-500">
+                      {urgentTodo ? `最紧急：${urgentTodo.title} · ${dueLabel(urgentTodo)}` : '暂无待办'}
+                    </span>
+                  </span>
+                  <ChevronRightIcon width={20} height={20} className="shrink-0 text-slate-400" />
+                </button>
+              </li>
+              <li>
+                <button
+                  type="button"
+                  onClick={() => onNavigate('schedule')}
+                  className="flex min-h-11 w-full items-center gap-3 px-4 py-3 text-left"
+                >
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-violet-100 text-violet-600">
+                    <CalendarIcon width={18} height={18} />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-base font-medium text-slate-900">日程</span>
+                    <span className="mt-0.5 block truncate text-sm text-slate-500">
+                      {nextReminder
+                        ? `最近提醒：${nextReminder.title} · ${formatDateShort(nextReminder.date)}`
+                        : '暂无提醒'}
+                    </span>
+                  </span>
+                  <ChevronRightIcon width={20} height={20} className="shrink-0 text-slate-400" />
+                </button>
+              </li>
+            </ul>
+          </Card>
         </motion.section>
       </motion.div>
     </div>

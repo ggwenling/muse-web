@@ -16,8 +16,5 @@
     "utils": "@/lib/utils",
     "lib": "@/lib",
     "hooks": "@/hooks"
-  },
-  "registries": {
-    "@uiarc": "https://uiarc.dev/r/{name}.json"
   }
 }
