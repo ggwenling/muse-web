@@ -1,0 +1,33 @@
+services:
+  app:
+    build:
+      context: .
+      dockerfile_inline: |
+        FROM node:24-alpine AS build
+        WORKDIR /app
+        COPY package.json package-lock.json ./
+        COPY apps/web/package.json apps/web/package.json
+        COPY apps/api/package.json apps/api/package.json
+        COPY packages/shared/package.json packages/shared/package.json
+        RUN npm ci
+        COPY apps ./apps
+        COPY packages ./packages
+        RUN npm run build
+
+        FROM node:24-alpine
+        WORKDIR /app
+        COPY --from=build /app/package.json /app/package-lock.json ./
+        COPY --from=build /app/apps/web/package.json apps/web/package.json
+        COPY --from=build /app/apps/api/package.json apps/api/package.json
+        COPY --from=build /app/packages/shared/package.json packages/shared/package.json
+        RUN npm ci --omit=dev --workspace @muse/api
+        COPY --from=build /app/apps/web/dist apps/web/dist
+        COPY --from=build /app/apps/api/dist apps/api/dist
+        USER node
+        CMD ["node", "apps/api/dist/index.js"]
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL to a persistent PostgreSQL connection string}
+      HOST: 0.0.0.0
+    ports:
+      - "127.0.0.1:8080:3001"
