@@ -1,0 +1,172 @@
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, expect, test, vi } from 'vitest'
+import type { Todo } from '@muse/shared'
+import { TodosPage } from './TodosPage'
+
+const todos: Todo[] = [
+  {
+    id: '11111111-1111-4111-8111-111111111111',
+    title: '复习数据库原理',
+    priority: '高',
+    dueDate: '2026-12-07',
+    done: false,
+  },
+  {
+    id: '22222222-2222-4222-8222-222222222222',
+    title: '交 IT 企业调研报告',
+    priority: '中',
+    dueDate: null,
+    done: false,
+  },
+  {
+    id: '33333333-3333-4333-8333-333333333333',
+    title: '买火车票',
+    priority: '低',
+    dueDate: '2026-12-04',
+    done: true,
+  },
+]
+
+function mockFetch(handler: (url: string, init?: RequestInit) => unknown) {
+  return vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+    const body = handler(url, init)
+    return new Response(JSON.stringify(body), { status: 200 })
+  })
+}
+
+afterEach(() => {
+  cleanup()
+  vi.restoreAllMocks()
+})
+
+test('renders todos with priorities and due labels', async () => {
+  mockFetch(url => {
+    if (url === '/api/todos') return todos
+    throw new Error(`unexpected ${url}`)
+  })
+
+  render(<TodosPage />)
+
+  await waitFor(() => {
+    expect(screen.getByText('复习数据库原理')).toBeTruthy()
+  })
+  expect(screen.getByText('交 IT 企业调研报告')).toBeTruthy()
+  expect(screen.getByText('买火车票')).toBeTruthy()
+  expect(screen.getByText(/2 项未完成/)).toBeTruthy()
+  expect(screen.getAllByText('高').length).toBeGreaterThan(0)
+  const reviewRow = screen.getByText('复习数据库原理').closest('li')
+  if (!reviewRow) throw new Error('todo row not found')
+  expect(within(reviewRow).getByText('高')).toBeTruthy()
+  expect(screen.getByText('无截止日期')).toBeTruthy()
+})
+
+test('shows the empty state when there are no todos', async () => {
+  mockFetch(url => {
+    if (url === '/api/todos') return []
+    throw new Error(`unexpected ${url}`)
+  })
+
+  render(<TodosPage />)
+
+  await waitFor(() => {
+    expect(screen.getByText('暂无待办')).toBeTruthy()
+  })
+})
+
+test('shows an error and retry when loading fails', async () => {
+  vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('network down'))
+
+  render(<TodosPage />)
+
+  await waitFor(() => {
+    expect(screen.getByRole('alert')).toBeTruthy()
+  })
+  expect(screen.getByRole('button', { name: '重试' })).toBeTruthy()
+})
+
+test('creates a todo and shows it in the list', async () => {
+  const created: Todo = {
+    id: '44444444-4444-4444-8444-444444444444',
+    title: '准备蓝桥杯',
+    priority: '高',
+    dueDate: '2026-12-20',
+    done: false,
+  }
+  let list = todos
+  mockFetch((url, init) => {
+    if (url === '/api/todos' && init?.method === 'POST') {
+      list = [...list, created]
+      return created
+    }
+    if (url === '/api/todos') return list
+    throw new Error(`unexpected ${url}`)
+  })
+
+  const user = userEvent.setup()
+  render(<TodosPage />)
+  await waitFor(() => {
+    expect(screen.getByText('复习数据库原理')).toBeTruthy()
+  })
+
+  await user.type(screen.getByLabelText('待办内容'), '准备蓝桥杯')
+  await user.click(screen.getByRole('button', { name: '高' }))
+  await user.click(screen.getByRole('button', { name: '添加' }))
+
+  await waitFor(() => {
+    expect(screen.getByText('准备蓝桥杯')).toBeTruthy()
+  })
+  expect(screen.getByText(/已添加待办：准备蓝桥杯/)).toBeTruthy()
+})
+
+test('toggles a todo to done', async () => {
+  const toggled: Todo = { ...todos[0], done: true }
+  mockFetch((url, init) => {
+    if (url === '/api/todos/11111111-1111-4111-8111-111111111111/toggle' && init?.method === 'PATCH') {
+      return toggled
+    }
+    if (url === '/api/todos') return todos
+    throw new Error(`unexpected ${url}`)
+  })
+
+  const user = userEvent.setup()
+  render(<TodosPage />)
+  await waitFor(() => {
+    expect(screen.getByText('复习数据库原理')).toBeTruthy()
+  })
+
+  await user.click(screen.getByRole('checkbox', { name: '标记「复习数据库原理」为已完成' }))
+
+  await waitFor(() => {
+    expect(
+      screen.getByRole('checkbox', { name: '标记「复习数据库原理」为未完成' }),
+    ).toBeTruthy()
+  })
+})
+
+test('deletes a todo after confirming', async () => {
+  mockFetch((url, init) => {
+    if (url === '/api/todos/22222222-2222-4222-8222-222222222222' && init?.method === 'DELETE') {
+      return undefined
+    }
+    if (url === '/api/todos') return todos
+    throw new Error(`unexpected ${url}`)
+  })
+
+  const user = userEvent.setup()
+  render(<TodosPage />)
+  await waitFor(() => {
+    expect(screen.getByText('交 IT 企业调研报告')).toBeTruthy()
+  })
+
+  const row = screen.getByText('交 IT 企业调研报告').closest('li')
+  if (!row) throw new Error('todo row not found')
+  await user.click(within(row).getByRole('button', { name: '删除待办「交 IT 企业调研报告」' }))
+  await user.click(screen.getByRole('button', { name: '确认删除' }))
+
+  await waitFor(() => {
+    expect(screen.queryByText('交 IT 企业调研报告')).toBeNull()
+  })
+  expect(screen.getByText(/已删除待办：交 IT 企业调研报告/)).toBeTruthy()
+})
