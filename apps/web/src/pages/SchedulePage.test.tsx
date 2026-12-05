@@ -102,13 +102,17 @@ test('creates a manual reminder and shows it in the list', async () => {
   })
 
   await user.type(screen.getByLabelText('提醒内容'), '体检')
-  await user.type(screen.getByLabelText('提醒日期'), '2026-12-20')
+  expect(screen.getByText('选择日期').getAttribute('aria-hidden')).toBe('true')
+  await user.type(screen.getByLabelText('事项日期'), '2026-12-20')
+  expect(screen.queryByText('选择日期')).toBeNull()
+  expect(screen.getByText('12月17日').getAttribute('datetime')).toBe('2026-12-17')
   await user.click(screen.getByRole('button', { name: '添加' }))
 
   await waitFor(() => {
     expect(screen.getByText('体检')).toBeTruthy()
   })
   expect(screen.getByText(/已添加提醒：体检/)).toBeTruthy()
+  expect(document.activeElement).toBe(screen.getByText('体检'))
 })
 
 test('deletes a manual reminder after confirming', async () => {
@@ -151,4 +155,16 @@ test('does not offer delete for subscription reminders', async () => {
   const row = screen.getByText('ChatGPT Plus 续费').closest('li')
   if (!row) throw new Error('reminder row not found')
   expect(within(row).queryByRole('button', { name: /删除/ })).toBeNull()
+})
+
+test('orders the list by reminder day across a month boundary without subtracting subscription lead time twice', async () => {
+  mockFetch(() => [
+    { ...reminders[0], date: '2027-01-01' },
+    { ...reminders[1], date: '2027-01-03', daysBefore: 5 },
+  ])
+  render(<SchedulePage />)
+  const rows = await screen.findAllByRole('listitem')
+  expect(within(rows[0]).getByText('交水电费')).toBeTruthy()
+  expect(within(rows[0]).getByLabelText('2026-12-29').getAttribute('datetime')).toBe('2026-12-29')
+  expect(within(rows[1]).getByLabelText('2027-01-01').getAttribute('datetime')).toBe('2027-01-01')
 })

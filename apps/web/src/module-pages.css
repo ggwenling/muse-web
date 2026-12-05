@@ -1,0 +1,162 @@
+@layer components {
+  .module-page {
+    @apply mx-auto max-w-6xl px-4 pb-28 pt-7 sm:px-8 sm:pb-32 sm:pt-12;
+  }
+
+  .module-head {
+    @apply flex items-center justify-between gap-4 border-b border-border pb-5 sm:pb-6;
+  }
+
+  .module-notice:not(:empty) {
+    @apply mt-4 border-l-2 border-input pl-3 text-sm text-secondary-foreground;
+    overflow-wrap: anywhere;
+  }
+
+  .module-layout {
+    @apply mt-6 grid items-start gap-6 sm:mt-8 sm:gap-8;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "tools" "records";
+    reading-flow: grid-rows;
+  }
+
+  .module-layout.is-editing, .module-layout.compose-layout { grid-template-areas: "records" "tools"; }
+  .module-page .compose-shortcut { @apply min-h-11 shrink-0; }
+  .module-tools { grid-area: tools; min-width: 0; }
+  .module-records { grid-area: records; min-width: 0; }
+
+  .entry-panel, .sub-editor {
+    @apply rounded-xl border border-border bg-card p-4 sm:p-6;
+  }
+
+  .panel-heading, .records-heading {
+    @apply text-lg font-semibold leading-snug tracking-tight;
+    overflow-wrap: anywhere;
+  }
+
+  .panel-heading { @apply mb-4 border-b border-border pb-3; }
+  .records-heading { @apply mb-3 flex items-baseline justify-between gap-3; }
+  .record-count { @apply text-sm font-normal tracking-normal text-muted-foreground tabular-nums; }
+  .record-list { @apply divide-y divide-border border-y border-border; }
+  .module-row { @apply grid items-center gap-x-2 gap-y-1.5 py-3 sm:gap-x-4 sm:py-4; }
+  .task-row, .schedule-row { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .record-body { @apply min-w-0; }
+  .record-title { @apply text-base font-medium leading-snug sm:text-lg; overflow-wrap: anywhere; }
+  .record-meta, .sub-renewal {
+    @apply flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm leading-relaxed text-muted-foreground;
+    overflow-wrap: anywhere;
+  }
+  .record-meta { @apply mt-1; }
+  .record-actions { @apply flex min-w-0 flex-wrap items-center justify-end gap-x-1; }
+  .module-page .row-action { @apply min-h-11 min-w-11 px-2.5 text-sm; }
+  .module-page .row-action[aria-disabled="true"] { @apply cursor-wait opacity-70; }
+
+  .module-empty {
+    @apply grid justify-items-start border-y border-border py-6 sm:py-9;
+  }
+  .module-empty svg { @apply mb-4 h-8 w-8 rounded-lg bg-secondary p-1.5 text-secondary-foreground; }
+  .module-empty p { @apply text-base font-medium; }
+  .module-empty button { @apply mt-1 min-h-11 text-sm text-secondary-foreground underline underline-offset-4; }
+
+  .entry-field { @apply mt-4 min-w-0; }
+  .date-control { @apply relative block; }
+  .entry-field .date-control { @apply mt-1.5; }
+  .date-hint {
+    @apply pointer-events-none absolute inset-px flex items-center justify-between rounded-md bg-background px-3 text-muted-foreground;
+  }
+  .date-control:focus-within .date-hint { display: none; }
+  .date-control input::-webkit-date-and-time-value { text-align: start; }
+  .field-label { @apply text-sm font-medium text-secondary-foreground; }
+  .field-hint { @apply ml-2 text-xs font-normal text-muted-foreground; }
+  .module-page .entry-input { @apply mt-1.5 h-11 w-full min-w-0 max-w-full text-base; }
+  .module-page .entry-submit { @apply mt-5 min-h-11 w-full; }
+  .choice-group {
+    @apply flex min-w-0 items-stretch gap-1 rounded-lg border border-border bg-background p-1;
+  }
+  .entry-field .choice-group { @apply mt-1.5; }
+  .choice-group > button {
+    @apply min-h-11 min-w-0 flex-1 rounded-md border-0 bg-transparent px-1 text-sm font-medium text-muted-foreground shadow-none;
+  }
+  .choice-group > button[aria-pressed="true"] { @apply bg-primary text-primary-foreground; }
+  .sub-editor { container-type: inline-size; }
+  .subscription-fields { @apply grid min-w-0 gap-4; }
+  .subscription-fields > div { min-width: 0; }
+  .subscription-fields input, .subscription-fields button { max-width: 100%; }
+  .subscription-fields input[aria-invalid="true"] { @apply border-destructive; }
+  @container (min-width: 27rem) {
+    .subscription-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+
+  .module-page .task-toggle {
+    @apply relative h-11 w-11 rounded-none border-0 bg-transparent shadow-none;
+  }
+  .module-page .task-toggle::before {
+    content: '';
+    @apply pointer-events-none absolute left-1/2 top-1/2 h-[1.375rem] w-[1.375rem] -translate-x-1/2 -translate-y-1/2 rounded-full border border-input;
+  }
+  .module-page .task-toggle[data-state="checked"] { @apply bg-transparent; }
+  .task-toggle[data-state="checked"]::before { @apply border-foreground bg-foreground; }
+  .task-toggle > span { @apply relative text-primary-foreground; }
+  .task-toggle[aria-busy="true"] { @apply cursor-wait opacity-70; }
+
+  .schedule-day {
+    @apply grid w-12 overflow-hidden rounded-md border border-border bg-card text-center tabular-nums;
+  }
+  .schedule-day span { @apply bg-secondary py-1 text-xs leading-none text-secondary-foreground; }
+  .schedule-day strong { @apply py-1 text-xl font-medium leading-none; }
+  .subscription-row { grid-template-columns: minmax(0, 1fr) fit-content(48%); }
+  .sub-price { @apply text-right text-sm text-muted-foreground tabular-nums; overflow-wrap: anywhere; }
+  .sub-price strong { @apply text-lg font-semibold tracking-tight text-foreground; }
+  .statement-amount {
+    @apply mt-1 text-4xl font-medium leading-tight tracking-tight tabular-nums;
+    overflow-wrap: anywhere;
+  }
+  .statement-note { @apply mt-4 border-t border-border pt-3 text-sm leading-relaxed text-muted-foreground; }
+
+  @container page (min-width: 52rem) {
+    .module-layout, .module-layout.is-editing, .module-layout.compose-layout {
+      grid-template-columns: minmax(0, 1.75fr) minmax(16rem, 1fr);
+      grid-template-areas: "records tools";
+      column-gap: clamp(1.5rem, 3vw, 2.5rem);
+    }
+    .module-page .compose-shortcut { display: none; }
+  }
+  @media (max-width: 32rem) {
+    .task-row:has(.record-actions button:nth-child(2)) .record-actions,
+    .schedule-row:has(.record-actions button:nth-child(2)) .record-actions { grid-column: 2 / -1; }
+  }
+  @container page (max-width: 19rem) {
+    .module-head { @apply flex-col items-start; }
+    .task-row, .schedule-row { grid-template-columns: auto minmax(0, 1fr); }
+    .module-row .record-actions { grid-column: 1 / -1; }
+    .sub-editor .choice-group { flex-wrap: wrap; }
+    .sub-editor .choice-group > button { flex-basis: 6em; }
+  }
+}
+
+.module-page :is(button, input, [tabindex]) {
+  scroll-margin-block: 1rem calc(6rem + env(safe-area-inset-bottom));
+}
+.subscription-options [role="option"] { min-height: 2.75rem; }
+.subscription-options[data-state] { animation: none; }
+@media (any-pointer: coarse) {
+  .module-page :is(input, [role="combobox"]) { font-size: max(1rem, 16px); }
+}
+.module-page :is(button, input):focus-visible {
+  outline: 2px solid rgb(var(--ring));
+  outline-offset: 2px;
+  transition: none;
+}
+@media (hover: hover) and (pointer: fine) {
+  .choice-group > button:not([aria-pressed="true"]):hover,
+  .module-page .task-toggle:hover { background-color: rgb(var(--secondary)); }
+  .module-empty button:hover { color: rgb(var(--foreground)); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .module-page button:not(:focus-visible) {
+    transition: transform 120ms cubic-bezier(.23, 1, .32, 1), background-color 120ms ease-out;
+  }
+  .module-page button:active:not(:focus-visible, :disabled, [aria-disabled="true"]) { transform: scale(.97); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .module-page button { transition: none; }
+}

@@ -40,6 +40,20 @@ function mockFetch(handler: (url: string, init?: RequestInit) => unknown) {
 afterEach(() => {
   cleanup()
   vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+})
+
+test('opens the touch editor at its heading and focuses the first invalid field on submit', async () => {
+  vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(pointer: coarse)' }))
+  mockFetch(url => url.endsWith('monthly-total')
+    ? { totalCNY: 0, byCategory: {}, rateDate: '2026-12-05' }
+    : [])
+  const user = userEvent.setup()
+  render(<SubscriptionsPage initialCreate />)
+  const heading = await screen.findByRole('heading', { name: '添加订阅' })
+  expect(document.activeElement).toBe(heading)
+  await user.click(screen.getByRole('button', { name: '添加订阅' }))
+  expect(document.activeElement).toBe(screen.getByLabelText('名称'))
 })
 
 test('renders subscriptions and the monthly total', async () => {
@@ -118,6 +132,9 @@ test('opens the create form and submits a new subscription', async () => {
   })
 
   await user.click(screen.getByRole('button', { name: '+ 添加订阅' }))
+  expect(document.activeElement).toBe(screen.getByLabelText('名称'))
+  await user.click(screen.getByRole('button', { name: '添加订阅' }))
+  expect(document.activeElement).toBe(screen.getByLabelText('名称'))
   await user.type(screen.getByLabelText('名称'), 'Google AI Pro')
   await user.type(screen.getByLabelText('金额'), '145')
   await user.type(screen.getByLabelText('续费日期'), '2026-12-20')
@@ -128,6 +145,7 @@ test('opens the create form and submits a new subscription', async () => {
     expect(screen.getByText('Google AI Pro')).toBeTruthy()
   })
   expect(screen.getByText(/已添加 Google AI Pro/)).toBeTruthy()
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: '+ 添加订阅' }))
 })
 
 test('deletes a subscription after confirming', async () => {
@@ -157,4 +175,18 @@ test('deletes a subscription after confirming', async () => {
     expect(screen.queryByText('Spotify')).toBeNull()
   })
   expect(screen.getByText(/已删除 Spotify/)).toBeTruthy()
+})
+
+test('returns keyboard focus to the same edit button after cancelling', async () => {
+  mockFetch(url => url.endsWith('monthly-total')
+    ? { totalCNY: 0, byCategory: {}, rateDate: '2026-12-05' }
+    : subscriptions)
+  const user = userEvent.setup()
+  render(<SubscriptionsPage />)
+  const row = (await screen.findByText('ChatGPT Plus')).closest('li')!
+  const opener = within(row).getByRole('button', { name: '编辑' })
+  await user.click(opener)
+  expect(document.activeElement).toBe(screen.getByLabelText('名称'))
+  await user.click(screen.getByRole('button', { name: '取消' }))
+  expect(document.activeElement).toBe(opener)
 })

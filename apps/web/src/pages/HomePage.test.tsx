@@ -110,8 +110,8 @@ test('renders profile, stats, today focus and one-line summaries', async () => {
   expect(screen.getByText('未完成待办')).toBeTruthy()
   expect(screen.getByText('待处理提醒')).toBeTruthy()
   expect(screen.getByText(/288\.50/)).toBeTruthy()
-  // Today focus: 1 today todo + 1 upcoming subscription
-  expect(screen.getByText(/1个待办、1个续费提醒/)).toBeTruthy()
+  expect(screen.getByText('今天有 1 个待办。')).toBeTruthy()
+  expect(screen.getByRole('button', { name: '7 天内有 1 笔续费' })).toBeTruthy()
   // One-line summaries: next renewal is Spotify (12-10), most urgent todo is 复习数据库原理 (today), nearest reminder is 交水电费 (12-15)
   expect(screen.getByText(/下一笔：Spotify/)).toBeTruthy()
   expect(screen.getByText(/最紧急：复习数据库原理/)).toBeTruthy()
@@ -144,6 +144,8 @@ test('summary rows navigate to their tabs', async () => {
   expect(onNavigate).toHaveBeenCalledWith('todos')
   await user.click(screen.getByRole('button', { name: /最近提醒：交水电费/ }))
   expect(onNavigate).toHaveBeenCalledWith('schedule')
+  await user.click(screen.getByRole('button', { name: '7 天内有 1 笔续费' }))
+  expect(onNavigate).toHaveBeenLastCalledWith('subscriptions')
 })
 
 test('shows empty states when there is nothing', async () => {
@@ -173,6 +175,18 @@ test('shows empty states when there is nothing', async () => {
   expect(screen.getByText('暂无提醒')).toBeTruthy()
 })
 
+test('opens subscriptions from the focus section when only a renewal is upcoming', async () => {
+  mockFetch(url => url === '/api/dashboard' ? { ...dashboard, todayTodos: [] } : [])
+  const onNavigate = vi.fn()
+  const user = userEvent.setup()
+  render(<HomePage onNavigate={onNavigate} />)
+
+  expect(await screen.findByText('未来 7 天有 1 笔续费。')).toBeTruthy()
+  await user.click(screen.getByRole('button', { name: '查看续费' }))
+  expect(onNavigate).toHaveBeenCalledWith('subscriptions')
+  expect(screen.queryByRole('button', { name: '查看待办' })).toBeNull()
+})
+
 test('shows an error and retry when loading fails', async () => {
   vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('network down'))
 
@@ -198,4 +212,5 @@ test('notes when the monthly total is incomplete', async () => {
   await waitFor(() => {
     expect(screen.getByText(/汇率暂不可用/)).toBeTruthy()
   })
+  expect(screen.getByRole('heading', { name: /本月订阅.*小计/ })).toBeTruthy()
 })

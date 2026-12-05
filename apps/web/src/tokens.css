@@ -1,0 +1,25 @@
+:root {
+  color-scheme: dark;
+  --font-body: 'IBM Plex Sans', 'PingFang SC', 'Noto Sans SC', 'Hiragino Sans GB', 'Microsoft YaHei', system-ui, sans-serif;
+  --font-display: Georgia, 'Songti SC', 'SimSun', serif;
+  --background: 19 17 15;
+  --card: 30 28 25;
+  --foreground: 239 237 233;
+  --muted-foreground: 168 164 158;
+  --border: 66 63 59;
+  --input: 117 114 108;
+  --secondary: 43 41 37;
+  --card-foreground: var(--foreground);
+  --popover: var(--card);
+  --popover-foreground: var(--foreground);
+  --primary: var(--foreground);
+  --primary-foreground: var(--background);
+  --secondary-foreground: 212 208 203;
+  --muted: var(--secondary);
+  --accent: var(--border);
+  --accent-foreground: var(--foreground);
+  --ring: var(--foreground);
+  --destructive: 239 181 167;
+  --destructive-foreground: var(--background);
+  --radius: 0.75rem;
+}

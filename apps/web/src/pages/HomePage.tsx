@@ -1,17 +1,13 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import { motion } from 'motion/react'
+import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react'
 import type { ReminderEvent, Subscription, Todo } from '@muse/shared'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
-import { Card } from '@/components/ui/card'
 import {
-  BellIcon,
   CalendarIcon,
   CheckSquareIcon,
   ChevronRightIcon,
   LayersIcon,
   PlusIcon,
-  TargetIcon,
   WalletIcon,
 } from '@/components/icons'
 import {
@@ -24,7 +20,7 @@ import {
 } from '@/lib/api'
 import { daysUntil, formatDateShort, formatMoney } from '@/lib/format'
 
-export type HomeNavigateTarget = 'subscriptions' | 'todos' | 'schedule'
+export type HomeNavigateTarget = 'subscriptions' | 'todos' | 'schedule' | 'add-subscription'
 
 function dueLabel(todo: Todo): string {
   if (!todo.dueDate) return '无截止日'
@@ -94,214 +90,182 @@ export function HomePage({ onNavigate }: { onNavigate: (target: HomeNavigateTarg
     return sorted[0] ?? null
   }, [reminders])
 
+  const today = new Date()
+  const month = today.getMonth() + 1
+  const day = String(today.getDate()).padStart(2, '0')
+  const weekday = today.toLocaleDateString('zh-CN', { weekday: 'long' })
+  const localDate = `${today.getFullYear()}-${String(month).padStart(2, '0')}-${day}`
+  const header = (
+    <header className="home-masthead flex flex-wrap items-center justify-between gap-3 border-b border-border pb-5 sm:pb-6">
+      <h1 className="page-title">首页</h1>
+      <div className="flex items-center gap-3 sm:gap-5">
+        <span className="text-sm text-secondary-foreground">张文灵</span>
+        <button type="button" onClick={() => onNavigate('add-subscription')} className="home-add inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-primary px-3.5 text-sm font-semibold text-primary-foreground sm:px-4">
+          <PlusIcon width={16} height={16} />添加订阅
+        </button>
+      </div>
+    </header>
+  )
+
   if (loading) {
     return (
-      <div className="mx-auto max-w-3xl px-4 pb-28 pt-6" aria-busy="true">
-        <h1 className="text-3xl font-bold tracking-tight text-slate-900">首页</h1>
-        <p className="mt-10 text-slate-500">加载中…</p>
+      <div className="home-dashboard" aria-busy="true">
+        {header}
+        <p role="status" className="sr-only">加载中…</p>
+        <div className="home-layout motion-safe:animate-pulse" aria-hidden="true">
+          <div className="home-brief">
+            <span className="home-date h-24 bg-muted sm:h-28" />
+            <div className="space-y-3">
+              <div className="h-4 w-16 rounded bg-muted" />
+              <div className="h-6 w-3/4 rounded bg-muted" />
+              <div className="h-11 w-24 rounded-lg bg-muted" />
+            </div>
+          </div>
+          <div className="home-counts space-y-3">
+            <div className="h-7 w-20 rounded bg-muted" />
+            <div className="h-[4.25rem] rounded-lg bg-card" />
+          </div>
+          <div className="home-modules space-y-3">
+            <div className="h-7 w-24 rounded bg-muted" />
+            <div className="divide-y divide-border border-y border-border">
+              {['todos', 'schedule', 'subscriptions'].map(module => (
+                <div key={module} className="flex h-14 items-center gap-3 px-1.5">
+                  <span className="h-8 w-8 rounded-lg bg-muted" />
+                  <span className="h-4 w-1/2 rounded bg-muted" />
+                </div>
+              ))}
+            </div>
+          </div>
+          <div className="home-account h-[13.5rem] rounded-xl border border-border bg-card" />
+        </div>
       </div>
     )
   }
 
   if (error || !dashboard) {
     return (
-      <div className="mx-auto max-w-3xl px-4 pb-28 pt-6">
-        <h1 className="text-3xl font-bold tracking-tight text-slate-900">首页</h1>
-        <Alert variant="destructive" className="mt-6">
+      <div className="home-dashboard">
+        {header}
+        <Alert variant="destructive" className="mt-6 bg-card">
           <AlertTitle>加载失败</AlertTitle>
           <AlertDescription>{error || '加载失败，请重试'}</AlertDescription>
-          <Button type="button" onClick={() => void load()} className="mt-3 min-h-11">
-            重试
-          </Button>
+          <Button type="button" onClick={() => void load()} className="mt-3 min-h-11">重试</Button>
         </Alert>
       </div>
     )
   }
 
-  const todayFocus =
-    dashboard.todayTodos.length === 0 && dashboard.upcomingSubscriptions.length === 0
-      ? '今天没有待办和续费提醒。'
-      : `${dashboard.todayTodos.length}个待办、${dashboard.upcomingSubscriptions.length}个续费提醒`
+  const dueToday = dashboard.todayTodos.length
+  const upcomingRenewals = dashboard.upcomingSubscriptions.length
+  const renewalsOnly = dueToday === 0 && upcomingRenewals > 0
+  let todayFocus = '今天没有待办和续费提醒。'
+  if (dueToday > 0) todayFocus = `今天有 ${dueToday} 个待办。`
+  else if (renewalsOnly) todayFocus = `未来 7 天有 ${upcomingRenewals} 笔续费。`
+
+  const counters = [
+    { label: '未完成待办', count: incompleteTodos.length, target: 'todos' },
+    { label: '待处理提醒', count: reminders.length, target: 'schedule' },
+    { label: '生效订阅', count: activeSubscriptions.length, target: 'subscriptions' },
+  ] as const
+
+  const modules = [
+    {
+      target: 'todos', label: '待办', Icon: CheckSquareIcon,
+      summary: urgentTodo ? `最紧急：${urgentTodo.title}` : '暂无待办',
+      date: urgentTodo?.dueDate, timing: urgentTodo ? dueLabel(urgentTodo) : '',
+    },
+    {
+      target: 'schedule', label: '日程', Icon: CalendarIcon,
+      summary: nextReminder ? `最近提醒：${nextReminder.title}` : '暂无提醒',
+      date: nextReminder?.date, timing: nextReminder ? formatDateShort(nextReminder.date) : '',
+    },
+    {
+      target: 'subscriptions', label: '订阅', Icon: LayersIcon,
+      summary: nextSubscription ? `下一笔：${nextSubscription.name}` : '暂无订阅',
+      date: nextSubscription?.renewalDate,
+      timing: nextSubscription ? `${formatDateShort(nextSubscription.renewalDate)}续费` : '',
+    },
+  ] as const
+
+  const monthlyTotal = formatMoney(dashboard.monthlyTotalCNY, 'CNY')
 
   return (
-    <div className="mx-auto max-w-3xl px-4 pb-28 pt-6">
-      {/* Header */}
-      <header className="flex items-center justify-between">
-        <h1 className="text-3xl font-bold tracking-tight text-slate-900">首页</h1>
-        <Button
-          type="button"
-          variant="outline"
-          size="icon"
-          aria-label="添加订阅"
-          onClick={() => onNavigate('subscriptions')}
-          className="min-h-11 min-w-11 rounded-full"
-        >
-          <PlusIcon width={20} height={20} />
-        </Button>
-      </header>
-
-      {/* Profile */}
-      <div className="mt-6 flex flex-col items-center">
-        <div
-          aria-hidden="true"
-          className="flex h-20 w-20 items-center justify-center rounded-full bg-blue-100 text-3xl font-semibold text-blue-800"
-        >
-          张
-        </div>
-        <p className="mt-3 text-2xl font-bold tracking-tight text-slate-900">张文灵</p>
-        <p className="mt-1 text-base text-slate-500">今日概览</p>
-      </div>
-
-      <motion.div
-        initial="hidden"
-        animate="show"
-        variants={{ hidden: {}, show: { transition: { staggerChildren: 0.035 } } }}
-        className="mt-6 space-y-6"
-      >
-        {/* Stats grid */}
-        <motion.section
-          variants={{
-            hidden: { opacity: 0, y: 8 },
-            show: { opacity: 1, y: 0, transition: { duration: 0.2, ease: [0.16, 1, 0.3, 1] } },
-          }}
-          aria-label="数据概览"
-        >
-          <div className="grid grid-cols-2 gap-3">
-            <Card className="p-4">
-              <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-emerald-100 text-emerald-600">
-                <LayersIcon width={20} height={20} />
-              </span>
-              <p className="mt-3 text-2xl font-bold text-slate-900">{activeSubscriptions.length}</p>
-              <p className="mt-0.5 text-sm text-slate-500">本月订阅</p>
-            </Card>
-            <Card className="p-4">
-              <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-blue-100 text-blue-600">
-                <CheckSquareIcon width={20} height={20} />
-              </span>
-              <p className="mt-3 text-2xl font-bold text-slate-900">{incompleteTodos.length}</p>
-              <p className="mt-0.5 text-sm text-slate-500">未完成待办</p>
-            </Card>
-            <Card className="p-4">
-              <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-amber-100 text-amber-600">
-                <BellIcon width={20} height={20} />
-              </span>
-              <p className="mt-3 text-2xl font-bold text-slate-900">{reminders.length}</p>
-              <p className="mt-0.5 text-sm text-slate-500">待处理提醒</p>
-            </Card>
-            <Card className="p-4">
-              <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-indigo-100 text-indigo-600">
-                <WalletIcon width={20} height={20} />
-              </span>
-              <p className="mt-3 truncate text-2xl font-bold text-slate-900">
-                {formatMoney(dashboard.monthlyTotalCNY, 'CNY')}
-              </p>
-              <p className="mt-0.5 text-sm text-slate-500">
-                本月订阅合计{dashboard.monthlyTotalComplete ? '' : '（汇率暂不可用）'}
-              </p>
-            </Card>
+    <div className="home-dashboard">
+      {header}
+      <div className="home-layout">
+        <section aria-labelledby="today-focus-heading" className="home-brief">
+          <time dateTime={localDate} aria-label={`${month}月${day}日${weekday}`} className="home-date">
+            <span className="home-month">{month}月</span>
+            <span className="home-day">{day}</span>
+            <span className="home-weekday">{weekday}</span>
+          </time>
+          <div className="min-w-0 self-center">
+            <h2 id="today-focus-heading" className="text-sm font-medium text-secondary-foreground">今日重点</h2>
+            <p className="home-focus-text mb-3 mt-1.5 text-balance font-semibold tracking-tight">{todayFocus}</p>
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <button type="button" onClick={() => onNavigate(renewalsOnly ? 'subscriptions' : 'todos')} className="home-control inline-flex min-h-11 items-center gap-2 rounded-lg border border-input px-3.5 text-sm font-medium">
+                {renewalsOnly ? '查看续费' : '查看待办'}
+                <ChevronRightIcon width={14} height={14} />
+              </button>
+              {dueToday > 0 && upcomingRenewals > 0 && (
+                <button type="button" onClick={() => onNavigate('subscriptions')} className="home-control min-h-11 rounded-lg px-2 text-sm text-secondary-foreground underline underline-offset-4">
+                  7 天内有 {upcomingRenewals} 笔续费
+                </button>
+              )}
+            </div>
           </div>
-        </motion.section>
+        </section>
 
-        {/* Today focus */}
-        <motion.section
-          variants={{
-            hidden: { opacity: 0, y: 8 },
-            show: { opacity: 1, y: 0, transition: { duration: 0.2, ease: [0.16, 1, 0.3, 1] } },
-          }}
-          aria-labelledby="today-focus-heading"
-        >
-          <Card>
-            <button
-              type="button"
-              onClick={() => onNavigate('todos')}
-              className="flex w-full items-center gap-3 p-4 text-left"
-            >
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-100 text-blue-600">
-                <TargetIcon width={22} height={22} />
-              </span>
-              <span className="min-w-0 flex-1">
-                <span id="today-focus-heading" className="block text-base font-semibold text-slate-900">
-                  今日重点
-                </span>
-                <span className="mt-0.5 block truncate text-sm text-slate-500">{todayFocus}</span>
-              </span>
-              <ChevronRightIcon width={20} height={20} className="shrink-0 text-slate-400" />
-            </button>
-          </Card>
-        </motion.section>
+        <section aria-labelledby="overview-heading" className="home-counts min-w-0">
+          <h2 id="overview-heading" className="mb-3 text-lg font-semibold">今日概览</h2>
+          <ul className="home-metrics">
+            {counters.map(({ target, label, count }) => (
+              <li key={target}>
+                <button type="button" onClick={() => onNavigate(target)} className="home-control home-metric">
+                  <span className="text-xs font-medium text-secondary-foreground">{label}</span>
+                  <span className="text-2xl font-semibold leading-tight tabular-nums">{count}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
 
-        {/* Next-up summaries: one line per section, details live in the tabs */}
-        <motion.section
-          variants={{
-            hidden: { opacity: 0, y: 8 },
-            show: { opacity: 1, y: 0, transition: { duration: 0.2, ease: [0.16, 1, 0.3, 1] } },
-          }}
-          aria-label="各模块概览"
-        >
-          <Card className="overflow-hidden">
-            <ul>
-              <li className="border-b border-slate-200">
-                <button
-                  type="button"
-                  onClick={() => onNavigate('subscriptions')}
-                  className="flex min-h-11 w-full items-center gap-3 px-4 py-3 text-left"
-                >
-                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-emerald-100 text-emerald-600">
-                    <LayersIcon width={18} height={18} />
+        <section aria-labelledby="modules-overview-heading" className="home-modules min-w-0">
+          <h2 id="modules-overview-heading" className="mb-3 text-lg font-semibold">各模块概览</h2>
+          <ul className="divide-y divide-border border-y border-border">
+            {modules.map(({ target, label, summary, date, timing, Icon }) => (
+              <li key={target}>
+                <button type="button" onClick={() => onNavigate(target)} className="home-control home-module">
+                  <span className="home-module-icon"><Icon width={18} height={18} /></span>
+                  <span className="home-module-body">
+                    <span className="text-base font-medium">{label}</span>
+                    <span title={summary} className="line-clamp-2 break-words text-sm text-muted-foreground">{summary}</span>
                   </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-base font-medium text-slate-900">订阅</span>
-                    <span className="mt-0.5 block truncate text-sm text-slate-500">
-                      {nextSubscription
-                        ? `下一笔：${nextSubscription.name} · ${formatDateShort(nextSubscription.renewalDate)}续费`
-                        : '暂无订阅'}
-                    </span>
+                  <span className="home-timing">
+                    {date ? <time dateTime={date}>{timing}</time> : timing}
                   </span>
-                  <ChevronRightIcon width={20} height={20} className="shrink-0 text-slate-400" />
+                  <ChevronRightIcon width={16} height={16} className="text-muted-foreground" />
                 </button>
               </li>
-              <li className="border-b border-slate-200">
-                <button
-                  type="button"
-                  onClick={() => onNavigate('todos')}
-                  className="flex min-h-11 w-full items-center gap-3 px-4 py-3 text-left"
-                >
-                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-blue-100 text-blue-600">
-                    <CheckSquareIcon width={18} height={18} />
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-base font-medium text-slate-900">待办</span>
-                    <span className="mt-0.5 block truncate text-sm text-slate-500">
-                      {urgentTodo ? `最紧急：${urgentTodo.title} · ${dueLabel(urgentTodo)}` : '暂无待办'}
-                    </span>
-                  </span>
-                  <ChevronRightIcon width={20} height={20} className="shrink-0 text-slate-400" />
-                </button>
-              </li>
-              <li>
-                <button
-                  type="button"
-                  onClick={() => onNavigate('schedule')}
-                  className="flex min-h-11 w-full items-center gap-3 px-4 py-3 text-left"
-                >
-                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-violet-100 text-violet-600">
-                    <CalendarIcon width={18} height={18} />
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-base font-medium text-slate-900">日程</span>
-                    <span className="mt-0.5 block truncate text-sm text-slate-500">
-                      {nextReminder
-                        ? `最近提醒：${nextReminder.title} · ${formatDateShort(nextReminder.date)}`
-                        : '暂无提醒'}
-                    </span>
-                  </span>
-                  <ChevronRightIcon width={20} height={20} className="shrink-0 text-slate-400" />
-                </button>
-              </li>
-            </ul>
-          </Card>
-        </motion.section>
-      </motion.div>
+            ))}
+          </ul>
+        </section>
+
+        <section aria-labelledby="monthly-total-heading" className="home-account min-w-0 rounded-xl border border-border bg-card px-5 pb-2 pt-5 sm:px-6 sm:pt-6">
+          <div className="flex items-center gap-2.5">
+            <WalletIcon width={18} height={18} className="text-secondary-foreground" />
+            <h2 id="monthly-total-heading" className="text-base font-medium"><span>本月订阅</span><span className="ml-1 font-normal text-muted-foreground">{dashboard.monthlyTotalComplete ? '合计' : '小计'}</span></h2>
+          </div>
+          <p className="home-amount mb-2 mt-5 leading-none text-foreground" style={{ '--amount-length': monthlyTotal.length } as CSSProperties}>
+            <span className="mr-1 text-[0.55em] text-secondary-foreground">{monthlyTotal[0]}</span>{monthlyTotal.slice(1)}
+          </p>
+          <p className="text-sm text-muted-foreground">{dashboard.monthlyTotalComplete ? '折合人民币月度支出' : '汇率暂不可用，仅含可换算币种'}</p>
+          <div className="mt-5 flex flex-wrap items-center justify-between gap-x-3 border-t border-dashed border-border pt-1">
+            <span className="text-xs text-muted-foreground">{activeSubscriptions.length ? '周期扣费追踪中' : '暂无生效中的订阅'}</span>
+            <button type="button" onClick={() => onNavigate('subscriptions')} className="home-control min-h-11 rounded px-2 text-sm font-medium">管理订阅</button>
+          </div>
+        </section>
+      </div>
     </div>
   )
 }

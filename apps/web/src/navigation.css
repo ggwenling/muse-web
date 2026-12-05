@@ -1,0 +1,58 @@
+@layer components {
+  .muse-shell {
+    --safe-top: env(safe-area-inset-top, 0px);
+    --safe-right: env(safe-area-inset-right, 0px);
+    --safe-bottom: env(safe-area-inset-bottom, 0px);
+    --safe-left: env(safe-area-inset-left, 0px);
+    min-height: 100vh;
+    min-height: 100svh;
+  }
+
+  .muse-shell main {
+    padding: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
+    container: page / inline-size;
+  }
+
+  .muse-nav {
+    @apply fixed inset-x-0 bottom-0 z-20 border-t border-border bg-background;
+    padding: 0 var(--safe-right) var(--safe-bottom) var(--safe-left);
+  }
+  .muse-nav ul { @apply mx-auto grid max-w-md grid-cols-4; }
+  .muse-tab {
+    @apply flex min-h-14 w-full flex-col items-center justify-center gap-0.5 px-2 py-1.5 text-xs font-medium text-muted-foreground;
+  }
+  .muse-tab-icon { @apply inline-flex justify-center rounded-full px-3 py-0.5; }
+  .muse-tab[aria-current] { @apply text-foreground; }
+  .muse-tab[aria-current] .muse-tab-icon { @apply bg-primary text-primary-foreground; }
+
+  @media (min-width: 40rem) and (min-height: 32.01rem), (min-width: 40rem) and (pointer: fine) {
+    .muse-nav {
+      @apply left-1/2 right-auto -translate-x-1/2 rounded-full border bg-card px-2 py-1.5 shadow-lg;
+      bottom: max(1.5rem, var(--safe-bottom));
+    }
+    .muse-nav ul { @apply flex max-w-none items-center gap-1; }
+    .muse-tab { @apply min-h-11 flex-row gap-2 rounded-full px-4 text-sm; }
+    .muse-tab-icon { @apply p-0; }
+    .muse-tab-icon svg { @apply h-4 w-4; }
+    .muse-tab[aria-current] { @apply bg-primary text-primary-foreground; }
+    .muse-tab[aria-current] .muse-tab-icon { @apply bg-transparent text-inherit; }
+  }
+
+  @media (orientation: landscape) and (max-height: 32rem) and (pointer: coarse) {
+    .muse-shell { --rail-width: 4rem; }
+    .muse-shell main { padding-left: calc(var(--safe-left) + var(--rail-width)); }
+    .muse-nav {
+      @apply inset-y-0 right-auto flex overflow-y-auto border-r border-t-0;
+      width: calc(var(--safe-left) + var(--rail-width));
+      padding: var(--safe-top) 0 var(--safe-bottom) var(--safe-left);
+    }
+    .muse-nav ul { @apply my-auto w-full grid-cols-1; }
+    .muse-tab { @apply min-h-12; }
+    .muse-shell :is(.home-dashboard, .module-page) { @apply pb-8 pt-5; }
+  }
+}
+
+.muse-shell button {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: rgb(var(--foreground) / 0.14);
+}
