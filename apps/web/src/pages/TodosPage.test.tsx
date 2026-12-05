@@ -118,9 +118,10 @@ test('creates a todo and shows it in the list', async () => {
     expect(screen.getByText('准备蓝桥杯')).toBeTruthy()
   })
   expect(screen.getByText(/已添加待办：准备蓝桥杯/)).toBeTruthy()
+  expect(document.activeElement).toBe(screen.getByRole('checkbox', { name: '标记「准备蓝桥杯」为已完成' }))
 })
 
-test('toggles a todo to done', async () => {
+test('toggles a todo to done when its title is clicked', async () => {
   const toggled: Todo = { ...todos[0], done: true }
   mockFetch((url, init) => {
     if (url === '/api/todos/11111111-1111-4111-8111-111111111111/toggle' && init?.method === 'PATCH') {
@@ -136,7 +137,7 @@ test('toggles a todo to done', async () => {
     expect(screen.getByText('复习数据库原理')).toBeTruthy()
   })
 
-  await user.click(screen.getByRole('checkbox', { name: '标记「复习数据库原理」为已完成' }))
+  await user.click(screen.getByText('复习数据库原理'))
 
   await waitFor(() => {
     expect(
@@ -169,4 +170,40 @@ test('deletes a todo after confirming', async () => {
     expect(screen.queryByText('交 IT 企业调研报告')).toBeNull()
   })
   expect(screen.getByText(/已删除待办：交 IT 企业调研报告/)).toBeTruthy()
+  expect(document.activeElement).toBe(screen.getByRole('heading', { name: '待办清单' }))
+})
+
+test('keeps the checkbox state after failure and lets the user retry', async () => {
+  let attempts = 0
+  mockFetch((_url, init) => {
+    if (init?.method !== 'PATCH') return todos
+    if (++attempts === 1) throw new Error('offline')
+    return { ...todos[0], done: true }
+  })
+  const user = userEvent.setup()
+  render(<TodosPage />)
+  const checkbox = await screen.findByRole('checkbox', { name: '标记「复习数据库原理」为已完成' })
+  await user.click(checkbox)
+  expect((await screen.findByRole('alert')).textContent).toContain('更新失败')
+  expect(checkbox.getAttribute('aria-checked')).toBe('false')
+  await user.click(checkbox)
+  await waitFor(() => expect(checkbox.getAttribute('aria-checked')).toBe('true'))
+  expect(screen.queryByRole('alert')).toBeNull()
+})
+
+test('keeps a failed deletion in place until a retry succeeds', async () => {
+  let attempts = 0
+  mockFetch((_url, init) => {
+    if (init?.method !== 'DELETE') return todos
+    if (++attempts === 1) throw new Error('offline')
+    return undefined
+  })
+  const user = userEvent.setup()
+  render(<TodosPage />)
+  await user.click(await screen.findByRole('button', { name: '删除待办「买火车票」' }))
+  await user.click(screen.getByRole('button', { name: '确认删除' }))
+  expect((await screen.findByRole('alert')).textContent).toContain('删除失败')
+  expect(screen.getByText('买火车票')).toBeTruthy()
+  await user.click(screen.getByRole('button', { name: '确认删除' }))
+  await waitFor(() => expect(screen.queryByText('买火车票')).toBeNull())
 })

@@ -1,4 +1,4 @@
-import { useState, type ComponentType } from 'react'
+import { useLayoutEffect, useState, type ComponentType } from 'react'
 import {
   CalendarIcon,
   CheckSquareIcon,
@@ -22,15 +22,20 @@ const pages: { id: PageId; name: string; Icon: IconComponent }[] = [
 ]
 
 export default function App() {
-  const [page, setPage] = useState<PageId>('home')
+  const [view, setView] = useState<PageId | 'add-subscription'>('home')
+  const page = view === 'add-subscription' ? 'subscriptions' : view
+
+  useLayoutEffect(() => {
+    document.scrollingElement?.scrollTo({ top: 0, behavior: 'instant' })
+  }, [view])
 
   return (
-    <div className="min-h-screen">
+    <div className="muse-shell">
       <main>
         {page === 'home' ? (
-          <HomePage onNavigate={setPage} />
+          <HomePage onNavigate={setView} />
         ) : page === 'subscriptions' ? (
-          <SubscriptionsPage />
+          <SubscriptionsPage initialCreate={view === 'add-subscription'} />
         ) : page === 'todos' ? (
           <TodosPage />
         ) : (
@@ -39,10 +44,9 @@ export default function App() {
       </main>
       <nav
         aria-label="主要导航"
-        className="fixed inset-x-0 bottom-0 z-10 border-t border-slate-200 bg-white/95 backdrop-blur"
-        style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
+        className="muse-nav"
       >
-        <ul className="mx-auto grid max-w-3xl grid-cols-4">
+        <ul>
           {pages.map(({ id, name, Icon }) => {
             const active = page === id
             return (
@@ -50,13 +54,13 @@ export default function App() {
                 <button
                   type="button"
                   aria-current={active ? 'page' : undefined}
-                  onClick={() => setPage(id)}
-                  className={`flex min-h-16 w-full flex-col items-center justify-center gap-1 py-2 text-xs ${
-                    active ? 'font-semibold text-blue-600' : 'text-slate-500'
-                  }`}
+                  onClick={() => setView(id)}
+                  className="muse-tab"
                 >
-                  <Icon width={24} height={24} />
-                  {name}
+                  <span className="muse-tab-icon">
+                    <Icon width={20} height={20} />
+                  </span>
+                  <span>{name}</span>
                 </button>
               </li>
             )

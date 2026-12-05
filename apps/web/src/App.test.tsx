@@ -82,3 +82,23 @@ test('navigates between pages via the bottom tab bar', async () => {
     expect(screen.getByText('张文灵')).toBeTruthy()
   })
 })
+
+test('opens the creation form from 添加订阅 and the list from 管理订阅', async () => {
+  mockFetch(url => {
+    if (url === '/api/dashboard') return dashboard
+    if (url === '/api/subscriptions/monthly-total') return { totalCNY: 0, byCategory: {}, rateDate: null }
+    return []
+  })
+
+  const user = userEvent.setup()
+  render(<App />)
+  await user.click(await screen.findByRole('button', { name: '添加订阅' }))
+  expect(await screen.findByRole('textbox', { name: '名称' })).toBeTruthy()
+  const nav = screen.getByRole('navigation', { name: '主要导航' })
+  expect(within(nav).getByRole('button', { name: '订阅' }).getAttribute('aria-current')).toBe('page')
+
+  await user.click(within(nav).getByRole('button', { name: '首页' }))
+  await user.click(await screen.findByRole('button', { name: '管理订阅' }))
+  expect(await screen.findByText('暂无订阅')).toBeTruthy()
+  expect(screen.queryByRole('textbox', { name: '名称' })).toBeNull()
+})

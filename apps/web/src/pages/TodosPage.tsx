@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { AnimatePresence, motion } from 'motion/react'
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import type { Todo } from '@muse/shared'
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { ModulePage } from '@/components/ModulePage'
+import { DateInput } from '@/components/DateInput'
+import { DeleteAction } from '@/components/DeleteAction'
+import { CheckSquareIcon } from '@/components/icons'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Card } from '@/components/ui/card'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -33,7 +34,59 @@ function dueLabel(todo: Todo): string {
   return `已逾期${-days}天`
 }
 
+function TodoRow({ todo, confirming, onConfirming, onChange, onDelete, checkboxRef }: {
+  todo: Todo
+  checkboxRef: (button: HTMLButtonElement | null) => void
+  confirming: boolean
+  onConfirming: (value: boolean) => void
+  onChange: (updated: Todo) => void
+  onDelete: () => Promise<void>
+}) {
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState('')
+
+  async function toggle() {
+    if (pending) return
+    setPending(true)
+    setError('')
+    try {
+      onChange(await toggleTodo(todo.id))
+    } catch (cause) {
+      setError(cause instanceof ApiError ? cause.message : '更新失败，请重试')
+    } finally {
+      setPending(false)
+    }
+  }
+
+  const overdue = !todo.done && todo.dueDate !== null && daysUntil(todo.dueDate) < 0
+  return (
+    <li className="module-row task-row">
+      <Checkbox id={`todo-check-${todo.id}`} ref={checkboxRef} checked={todo.done} aria-disabled={pending} aria-busy={pending}
+        onCheckedChange={() => void toggle()} className="task-toggle"
+        aria-label={`标记「${todo.title}」为${todo.done ? '未完成' : '已完成'}`} />
+      <div className="record-body">
+        <label htmlFor={`todo-check-${todo.id}`} className={`record-title block cursor-pointer ${todo.done ? 'text-muted-foreground line-through' : ''}`}>{todo.title}</label>
+        <div className="record-meta">
+          <Badge variant={todo.done ? 'outline' : priorityVariant[todo.priority]}>{todo.priority}</Badge>
+          {todo.dueDate ? (
+            <time dateTime={todo.dueDate} className={overdue ? 'text-destructive' : ''}>
+              {formatDateShort(todo.dueDate)}　{dueLabel(todo)}
+            </time>
+          ) : <span>无截止日期</span>}
+          {pending && <span role="status">更新中…</span>}
+        </div>
+        {error && <p role="alert" className="mt-1 text-sm text-destructive">{error}</p>}
+      </div>
+      <div className="record-actions">
+        <DeleteAction label={`删除待办「${todo.title}」`} confirming={confirming} onConfirming={onConfirming} onDelete={onDelete} />
+      </div>
+    </li>
+  )
+}
+
 export function TodosPage() {
+  const titleField = useRef<HTMLInputElement>(null)
+  const createdRow = useRef('')
   const [todos, setTodos] = useState<Todo[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -66,6 +119,7 @@ export function TodosPage() {
     setFormError('')
     if (!title.trim()) {
       setFormError('请填写待办内容')
+      titleField.current?.focus()
       return
     }
     setCreating(true)
@@ -77,11 +131,12 @@ export function TodosPage() {
         done: false,
       }
       const created = await createTodo(input)
+      createdRow.current = created.id
       setTitle('')
       setDueDate('')
       setPriority('中')
       setNotice(`已添加待办：${created.title}`)
-      await load()
+      setTodos(previous => [...previous, created])
     } catch (error) {
       setFormError(error instanceof ApiError ? error.message : '添加失败，请重试')
     } finally {
@@ -89,201 +144,68 @@ export function TodosPage() {
     }
   }
 
-  async function handleToggle(todo: Todo) {
-    const updated = await toggleTodo(todo.id)
-    setTodos(previous => previous.map(item => (item.id === updated.id ? updated : item)))
+  async function handleDelete(todo: Todo) {
+    await deleteTodo(todo.id)
+    setTodos(previous => previous.filter(item => item.id !== todo.id))
+    setConfirmDeleteId(current => current === todo.id ? null : current)
+    setNotice(`已删除待办：${todo.title}`)
   }
 
-  async function handleDelete(id: string, title: string) {
-    await deleteTodo(id)
-    setTodos(previous => previous.filter(item => item.id !== id))
-    setConfirmDeleteId(null)
-    setNotice(`已删除待办：${title}`)
-  }
-
-  if (loading) {
-    return (
-      <div className="mx-auto max-w-3xl px-4 pb-28 pt-8" aria-busy="true">
-        <h1 className="text-3xl font-bold tracking-tight text-slate-900">待办</h1>
-        <p className="mt-6 text-slate-500">加载中…</p>
-      </div>
-    )
-  }
-
-  if (error) {
-    return (
-      <div className="mx-auto max-w-3xl px-4 pb-28 pt-8">
-        <h1 className="text-3xl font-bold tracking-tight text-slate-900">待办</h1>
-        <Alert variant="destructive" className="mt-6">
-          <AlertTitle>加载失败</AlertTitle>
-          <AlertDescription>{error}</AlertDescription>
-          <Button type="button" onClick={() => void load()} className="mt-3 min-h-11">
-            重试
-          </Button>
-        </Alert>
-      </div>
-    )
-  }
-
-  const open = todos.filter(todo => !todo.done)
-  const done = todos.filter(todo => todo.done)
+  const openCount = todos.filter(todo => !todo.done).length
+  const priorities = { 高: 0, 中: 1, 低: 2 }
+  const ordered = [...todos].sort((a, b) =>
+    Number(a.done) - Number(b.done) ||
+    Number(a.dueDate === null) - Number(b.dueDate === null) ||
+    (a.dueDate ?? '').localeCompare(b.dueDate ?? '') ||
+    priorities[a.priority] - priorities[b.priority]
+  )
 
   return (
-    <div className="mx-auto max-w-3xl px-4 pb-28 pt-8">
-      <h1 className="text-3xl font-bold tracking-tight text-slate-900">待办</h1>
-      <p className="mt-2 text-base text-slate-600">
-        {open.length === 0 ? '没有未完成的待办' : `${open.length} 项未完成`}
-        {done.length > 0 ? ` · 已完成 ${done.length} 项` : ''}
-      </p>
-
-      {notice ? (
-        <p role="status" className="mt-4 text-sm text-slate-600">
-          {notice}
-        </p>
-      ) : null}
-
-      <Card className="mt-6 p-4">
-        <form onSubmit={handleCreate} aria-label="添加待办">
-          <div className="flex gap-2">
-            <Label htmlFor="todo-title" className="sr-only">
-              待办内容
-            </Label>
-            <Input
-              id="todo-title"
-              value={title}
-              onChange={event => setTitle(event.target.value)}
-              placeholder="添加一个待办…"
-              className="min-h-11 flex-1 text-base"
-            />
-            <Button type="submit" disabled={creating} className="min-h-11 shrink-0 text-base">
-              {creating ? '添加中…' : '添加'}
-            </Button>
+    <ModulePage title="待办" loading={loading} error={error} notice={notice} onRetry={() => void load()}
+      action={<Button type="button" className="compose-shortcut" onClick={() => titleField.current?.focus()}>+ 添加待办</Button>}
+      summary={`${openCount ? `${openCount} 项未完成` : '没有未完成的待办'}，已完成 ${todos.length - openCount} 项`}>
+      <div className="module-layout compose-layout">
+        <section className="module-records" aria-labelledby="todo-list-heading">
+          <h2 id="todo-list-heading" className="records-heading" tabIndex={-1}>待办清单</h2>
+          {ordered.length ? (
+            <ul className="record-list">
+              {ordered.map(todo => <TodoRow key={todo.id} todo={todo} confirming={confirmDeleteId === todo.id}
+                checkboxRef={button => {
+                  if (button && createdRow.current === todo.id) {
+                    createdRow.current = ''
+                    button.focus()
+                  }
+                }}
+                onConfirming={value => setConfirmDeleteId(value ? todo.id : null)}
+                onChange={updated => setTodos(previous => previous.map(item => item.id === updated.id ? updated : item))}
+                onDelete={() => handleDelete(todo)} />)}
+            </ul>
+          ) : (
+            <div className="module-empty"><CheckSquareIcon /><p>暂无待办</p><button type="button" onClick={() => titleField.current?.focus()}>写下第一件事</button></div>
+          )}
+        </section>
+        <form onSubmit={handleCreate} aria-labelledby="todo-compose-heading" className="module-tools entry-panel">
+          <h2 id="todo-compose-heading" className="panel-heading">添加待办</h2>
+          <Label htmlFor="todo-title">待办内容</Label>
+          <Input ref={titleField} id="todo-title" value={title} onChange={event => setTitle(event.target.value)}
+            placeholder="写下要做的事" aria-invalid={Boolean(formError && !title.trim())}
+            aria-describedby={formError ? 'todo-form-error' : undefined} className="entry-input" />
+          <fieldset className="entry-field">
+            <legend className="field-label">优先级</legend>
+            <div className="choice-group">
+              {(['高', '中', '低'] as const).map(value => (
+                <button key={value} type="button" aria-pressed={priority === value} onClick={() => setPriority(value)}>{value}</button>
+              ))}
+            </div>
+          </fieldset>
+          <div className="entry-field">
+            <Label htmlFor="todo-due">截止日期<span className="field-hint">选填</span></Label>
+            <DateInput id="todo-due" value={dueDate} onChange={event => setDueDate(event.target.value)} />
           </div>
-          <div className="mt-3 flex flex-wrap items-center gap-2">
-            <span className="text-sm text-slate-500">优先级</span>
-            {(['高', '中', '低'] as const).map(value => (
-              <Button
-                key={value}
-                type="button"
-                variant={priority === value ? 'default' : 'outline'}
-                aria-pressed={priority === value}
-                onClick={() => setPriority(value)}
-                className="min-h-11 rounded-full"
-              >
-                {value}
-              </Button>
-            ))}
-            <Label htmlFor="todo-due" className="ml-2 text-sm text-slate-500">
-              截止日期
-            </Label>
-            <Input
-              id="todo-due"
-              type="date"
-              value={dueDate}
-              onChange={event => setDueDate(event.target.value)}
-              className="min-h-11 w-auto text-base"
-            />
-          </div>
-          {formError ? (
-            <p role="alert" className="mt-3 text-sm text-red-700">
-              {formError}
-            </p>
-          ) : null}
+          {formError && <p id="todo-form-error" role="alert" className="mt-3 text-sm text-destructive">{formError}</p>}
+          <Button type="submit" disabled={creating} className="entry-submit">{creating ? '添加中…' : '添加'}</Button>
         </form>
-      </Card>
-
-      {todos.length === 0 ? (
-        <Card className="mt-6 p-8 text-center">
-          <p className="text-lg font-medium text-slate-900">暂无待办</p>
-          <p className="mt-2 text-slate-500">在上方输入框写下第一件事，点「添加」。</p>
-        </Card>
-      ) : (
-        <Card className="mt-6 overflow-hidden">
-          <motion.ul
-            initial="hidden"
-            animate="show"
-            variants={{ hidden: {}, show: { transition: { staggerChildren: 0.035 } } }}
-          >
-            <AnimatePresence initial={false}>
-              {todos.map((todo, index) => {
-                const overdue = !todo.done && todo.dueDate !== null && daysUntil(todo.dueDate) < 0
-                const confirming = confirmDeleteId === todo.id
-                return (
-                  <motion.li
-                    key={todo.id}
-                    layout
-                    initial={{ opacity: 0, y: 8 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0 }}
-                    transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-                    className={index === todos.length - 1 ? '' : 'border-b border-slate-200'}
-                  >
-                    <div className="flex items-center gap-3 px-4 py-3">
-                      <span className="flex min-h-11 min-w-11 items-center justify-center">
-                        <Checkbox
-                          checked={todo.done}
-                          onCheckedChange={() => void handleToggle(todo)}
-                          aria-label={`标记「${todo.title}」为${todo.done ? '未完成' : '已完成'}`}
-                          className="h-6 w-6 rounded-full"
-                        />
-                      </span>
-                      <div className="min-w-0 flex-1">
-                        <p
-                          className={`truncate text-base ${
-                            todo.done ? 'text-slate-400 line-through' : 'text-slate-900'
-                          }`}
-                        >
-                          {todo.title}
-                        </p>
-                        <p className="mt-0.5 flex flex-wrap items-center gap-2 text-sm text-slate-500">
-                          <Badge variant={priorityVariant[todo.priority]}>{todo.priority}</Badge>
-                          {todo.dueDate ? (
-                            <span className={overdue ? 'text-red-700' : ''}>
-                              {formatDateShort(todo.dueDate)} · {dueLabel(todo)}
-                            </span>
-                          ) : (
-                            <span>无截止日期</span>
-                          )}
-                        </p>
-                      </div>
-                      {confirming ? (
-                        <span className="flex shrink-0 gap-2">
-                          <Button
-                            type="button"
-                            variant="destructive"
-                            onClick={() => void handleDelete(todo.id, todo.title)}
-                            className="min-h-11"
-                          >
-                            确认删除
-                          </Button>
-                          <Button
-                            type="button"
-                            variant="outline"
-                            onClick={() => setConfirmDeleteId(null)}
-                            className="min-h-11"
-                          >
-                            取消
-                          </Button>
-                        </span>
-                      ) : (
-                        <Button
-                          type="button"
-                          variant="outline"
-                          onClick={() => setConfirmDeleteId(todo.id)}
-                          aria-label={`删除待办「${todo.title}」`}
-                          className="min-h-11 shrink-0 text-destructive"
-                        >
-                          删除
-                        </Button>
-                      )}
-                    </div>
-                  </motion.li>
-                )
-              })}
-            </AnimatePresence>
-          </motion.ul>
-        </Card>
-      )}
-    </div>
+      </div>
+    </ModulePage>
   )
 }

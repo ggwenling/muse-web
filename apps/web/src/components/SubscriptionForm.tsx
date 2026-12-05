@@ -1,7 +1,7 @@
-import { useState, type FormEvent } from 'react'
-import { motion } from 'motion/react'
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import type { Subscription, SubscriptionCategory } from '@muse/shared'
 import { Button } from '@/components/ui/button'
+import { DateInput } from '@/components/DateInput'
 import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -39,6 +39,21 @@ export function SubscriptionForm({ initial, heading, submitLabel, onSubmit, onCa
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [submitting, setSubmitting] = useState(false)
   const [submitError, setSubmitError] = useState('')
+
+  const formRef = useRef<HTMLFormElement>(null)
+  const headingRef = useRef<HTMLHeadingElement>(null)
+  const nameRef = useRef<HTMLInputElement>(null)
+
+  useLayoutEffect(() => {
+    const target = window.matchMedia?.('(pointer: coarse)').matches ? headingRef.current : nameRef.current
+    target?.focus()
+  }, [])
+
+  useEffect(() => {
+    if (Object.keys(errors).length) {
+      formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus()
+    }
+  }, [errors])
 
   function validate(): boolean {
     const next: Record<string, string> = {}
@@ -78,23 +93,18 @@ export function SubscriptionForm({ initial, heading, submitLabel, onSubmit, onCa
   }
 
   return (
-    <motion.section
-      aria-label={heading}
-      initial={{ opacity: 0, y: -8 }}
-      animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, y: -8 }}
-      transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-    >
-      <Card className="p-5">
-        <h2 className="mb-4 text-lg font-semibold text-slate-900">{heading}</h2>
-        <form onSubmit={handleSubmit} noValidate>
-          <div className="grid gap-4 sm:grid-cols-2">
+    <section aria-label={heading}>
+      <Card className="sub-editor">
+        <h2 className="panel-heading" ref={headingRef} tabIndex={-1}>{heading}</h2>
+        <form ref={formRef} onSubmit={handleSubmit} noValidate>
+          <div className="subscription-fields">
             <div>
-              <Label htmlFor="sub-name" className="mb-1.5">
+              <Label htmlFor="sub-name" className="mb-1.5 block">
                 名称
               </Label>
               <Input
                 id="sub-name"
+                ref={nameRef}
                 value={name}
                 onChange={event => setName(event.target.value)}
                 placeholder="例如 ChatGPT Plus"
@@ -103,13 +113,30 @@ export function SubscriptionForm({ initial, heading, submitLabel, onSubmit, onCa
                 className="min-h-11 text-base"
               />
               {errors.name ? (
-                <p id="sub-name-error" className="mt-1.5 text-sm text-red-700">
+                <p id="sub-name-error" className="mt-1.5 text-sm text-destructive">
                   {errors.name}
                 </p>
               ) : null}
             </div>
             <div>
-              <Label htmlFor="sub-price" className="mb-1.5">
+              <Label htmlFor="sub-category" className="mb-1.5 block">
+                分类
+              </Label>
+              <Select value={category} onValueChange={(value: string) => setCategory(value as SubscriptionCategory)}>
+                <SelectTrigger id="sub-category" className="min-h-11 text-base">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent className="subscription-options">
+                  {categories.map(value => (
+                    <SelectItem key={value} value={value}>
+                      {value}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
+              <Label htmlFor="sub-price" className="mb-1.5 block">
                 金额
               </Label>
               <Input
@@ -123,20 +150,20 @@ export function SubscriptionForm({ initial, heading, submitLabel, onSubmit, onCa
                 className="min-h-11 text-base"
               />
               {errors.price ? (
-                <p id="sub-price-error" className="mt-1.5 text-sm text-red-700">
+                <p id="sub-price-error" className="mt-1.5 text-sm text-destructive">
                   {errors.price}
                 </p>
               ) : null}
             </div>
             <div>
-              <Label htmlFor="sub-currency" className="mb-1.5">
+              <Label htmlFor="sub-currency" className="mb-1.5 block">
                 币种
               </Label>
               <Select value={currency} onValueChange={setCurrency}>
                 <SelectTrigger id="sub-currency" className="min-h-11 text-base">
                   <SelectValue />
                 </SelectTrigger>
-                <SelectContent>
+                <SelectContent className="subscription-options">
                   {currencies.map(code => (
                     <SelectItem key={code} value={code}>
                       {code}
@@ -146,10 +173,10 @@ export function SubscriptionForm({ initial, heading, submitLabel, onSubmit, onCa
               </Select>
             </div>
             <div>
-              <span className="mb-1.5 block text-sm font-medium text-slate-700" id="sub-cycle-label">
+              <span className="mb-1.5 block text-sm font-medium text-secondary-foreground" id="sub-cycle-label">
                 周期
               </span>
-              <div role="group" aria-labelledby="sub-cycle-label" className="flex gap-2">
+              <div role="group" aria-labelledby="sub-cycle-label" className="choice-group">
                 {(['月', '年'] as const).map(value => (
                   <Button
                     key={value}
@@ -157,7 +184,7 @@ export function SubscriptionForm({ initial, heading, submitLabel, onSubmit, onCa
                     variant={cycle === value ? 'default' : 'outline'}
                     aria-pressed={cycle === value}
                     onClick={() => setCycle(value)}
-                    className="min-h-11 flex-1 text-base"
+                    className="min-h-11 min-w-0 flex-1 px-1.5"
                   >
                     按{value}付费
                   </Button>
@@ -165,43 +192,24 @@ export function SubscriptionForm({ initial, heading, submitLabel, onSubmit, onCa
               </div>
             </div>
             <div>
-              <Label htmlFor="sub-renewal" className="mb-1.5">
+              <Label htmlFor="sub-renewal" className="mb-1.5 block">
                 续费日期
               </Label>
-              <Input
+              <DateInput
                 id="sub-renewal"
-                type="date"
                 value={renewalDate}
                 onChange={event => setRenewalDate(event.target.value)}
                 aria-invalid={Boolean(errors.renewalDate)}
                 aria-describedby={errors.renewalDate ? 'sub-renewal-error' : undefined}
-                className="min-h-11 text-base"
               />
               {errors.renewalDate ? (
-                <p id="sub-renewal-error" className="mt-1.5 text-sm text-red-700">
+                <p id="sub-renewal-error" className="mt-1.5 text-sm text-destructive">
                   {errors.renewalDate}
                 </p>
               ) : null}
             </div>
             <div>
-              <Label htmlFor="sub-category" className="mb-1.5">
-                分类
-              </Label>
-              <Select value={category} onValueChange={(value: string) => setCategory(value as SubscriptionCategory)}>
-                <SelectTrigger id="sub-category" className="min-h-11 text-base">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {categories.map(value => (
-                    <SelectItem key={value} value={value}>
-                      {value}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div>
-              <Label htmlFor="sub-source" className="mb-1.5">
+              <Label htmlFor="sub-source" className="mb-1.5 block">
                 来源
               </Label>
               <Input
@@ -214,20 +222,20 @@ export function SubscriptionForm({ initial, heading, submitLabel, onSubmit, onCa
                 className="min-h-11 text-base"
               />
               {errors.source ? (
-                <p id="sub-source-error" className="mt-1.5 text-sm text-red-700">
+                <p id="sub-source-error" className="mt-1.5 text-sm text-destructive">
                   {errors.source}
                 </p>
               ) : null}
             </div>
             <div>
-              <Label htmlFor="sub-status" className="mb-1.5">
+              <Label htmlFor="sub-status" className="mb-1.5 block">
                 状态
               </Label>
               <Select value={status} onValueChange={(value: string) => setStatus(value as 'active' | 'cancelled')}>
                 <SelectTrigger id="sub-status" className="min-h-11 text-base">
                   <SelectValue />
                 </SelectTrigger>
-                <SelectContent>
+                <SelectContent className="subscription-options">
                   <SelectItem value="active">使用中</SelectItem>
                   <SelectItem value="cancelled">已取消</SelectItem>
                 </SelectContent>
@@ -235,12 +243,12 @@ export function SubscriptionForm({ initial, heading, submitLabel, onSubmit, onCa
             </div>
           </div>
           {submitError ? (
-            <p role="alert" className="mt-4 text-sm text-red-700">
+            <p role="alert" className="mt-4 text-sm text-destructive">
               {submitError}
             </p>
           ) : null}
           <div className="mt-5 flex gap-2">
-            <Button type="submit" disabled={submitting} className="min-h-11 flex-1 text-base">
+            <Button type="submit" disabled={submitting} className="min-h-11 min-w-0 flex-1 text-base">
               {submitting ? '保存中…' : submitLabel}
             </Button>
             <Button
@@ -255,6 +263,6 @@ export function SubscriptionForm({ initial, heading, submitLabel, onSubmit, onCa
           </div>
         </form>
       </Card>
-    </motion.section>
+    </section>
   )
 }
