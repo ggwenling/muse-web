@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef, type FormEventHandler, type ReactNode, type RefObject } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEventHandler, type ReactNode, type RefObject } from 'react'
 import { X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 
@@ -16,7 +16,14 @@ interface ComposeDialogProps {
 export function ComposeDialog({ open, title, submitting, noValidate, fallbackFocus, onDismiss, onSubmit, children }: ComposeDialogProps) {
   const dialog = useRef<HTMLDialogElement>(null)
   const heading = useRef<HTMLHeadingElement>(null)
+  const backdropPress = useRef(false)
+  const [rendered, setRendered] = useState(open)
   const titleId = useId()
+
+  if (open && !rendered) {
+    setRendered(true)
+  }
+
   useLayoutEffect(() => {
     const element = dialog.current
     if (!element) return
@@ -31,8 +38,38 @@ export function ComposeDialog({ open, title, submitting, noValidate, fallbackFoc
     }
   }, [open, fallbackFocus, submitting])
 
+  // Keep form mounted through the CSS close transition so closing never flashes an empty shell,
+  // while unmounting immediately in environments without running animations (e.g. reduced-motion / jsdom).
+  useEffect(() => {
+    if (open || !rendered) return
+    const element = dialog.current
+    const animations = typeof element?.getAnimations === 'function' ? element.getAnimations() : []
+    if (!animations.length) {
+      setRendered(false)
+      return
+    }
+    const timer = window.setTimeout(() => setRendered(false), 320)
+    return () => window.clearTimeout(timer)
+  }, [open, rendered])
+
   return (
-    <dialog ref={dialog} aria-labelledby={titleId} className="compose-dialog" closedby={submitting ? 'none' : undefined}
+    <dialog
+      ref={dialog}
+      aria-labelledby={titleId}
+      className="compose-dialog"
+      closedby={submitting ? 'none' : undefined}
+      onTransitionEnd={event => {
+        if (!open && event.target === event.currentTarget) setRendered(false)
+      }}
+      onPointerDown={event => {
+        backdropPress.current = event.target === event.currentTarget
+      }}
+      onClick={event => {
+        if (backdropPress.current && event.target === event.currentTarget && !submitting) {
+          onDismiss()
+        }
+        backdropPress.current = false
+      }}
       onClose={event => {
         if (!open || event.currentTarget.open) return
         if (submitting) event.currentTarget.showModal()
@@ -41,9 +78,15 @@ export function ComposeDialog({ open, title, submitting, noValidate, fallbackFoc
       onCancel={event => {
         event.preventDefault()
         if (!submitting) onDismiss()
-      }}>
-      {open && (
-        <form noValidate={noValidate} onSubmit={onSubmit} className="entry-panel compose-form">
+      }}
+    >
+      {rendered && (
+        <form
+          noValidate={noValidate}
+          onSubmit={onSubmit}
+          className="entry-panel compose-form"
+          aria-hidden={!open || undefined}
+        >
           <header className="compose-header">
             <h2 id={titleId} ref={heading} tabIndex={-1}>{title}</h2>
             <Button type="button" variant="ghost" size="icon" className="compose-close"

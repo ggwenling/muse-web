@@ -81,6 +81,7 @@
     font-weight: 400;
     line-height: 1.35;
     overflow-wrap: anywhere;
+    text-wrap: balance;
   }
 
   .panel-heading {
@@ -156,6 +157,12 @@
   }
   .date-control:focus-within .date-hint { display: none; }
   .date-control input::-webkit-date-and-time-value { text-align: start; }
+  .date-control input::-webkit-calendar-picker-indicator {
+    cursor: pointer;
+    opacity: 0.72;
+    transition: opacity 150ms ease;
+  }
+  .date-control input::-webkit-calendar-picker-indicator:hover { opacity: 1; }
   .field-hint { @apply ml-1 text-muted-foreground; }
   .module-page .entry-input,
   .module-page .date-control input {
@@ -342,6 +349,11 @@
 }
 .subscription-options [role="option"] { min-height: 2.75rem; }
 .subscription-options[data-state] { animation: none; }
+@media (max-width: 48rem) {
+  .muse-shell .module-page .module-add {
+    min-height: max(44px, var(--shortcut-height));
+  }
+}
 @media (any-pointer: coarse) {
   .muse-shell:not(.is-home) .module-page {
     --field-height: 44px;
@@ -352,7 +364,7 @@
   .module-page :is(input, [role="combobox"]) { font-size: max(1rem, 16px); }
   .module-page :is(.module-add, .module-empty button), .module-page .choice-group > button { min-height: 44px; }
 }
-.module-page :is(button, input):focus-visible {
+.module-page :is(button, input, [role="combobox"]):focus-visible {
   outline: 2px solid rgb(var(--ring));
   outline-offset: 2px;
   transition: none;

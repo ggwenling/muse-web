@@ -16,6 +16,7 @@ import {
   ApiError,
   createTodo,
   deleteTodo,
+  isAbortError,
   listTodos,
   toggleTodo,
   type TodoInput,
@@ -55,17 +56,33 @@ function TodoRow({ todo, index, justCreated, confirming, onConfirming, onChange,
   onDelete: () => Promise<void>
 }) {
   const [pending, setPending] = useState(false)
+  const [optimisticDone, setOptimisticDone] = useState<boolean | null>(null)
+  const [justToggled, setJustToggled] = useState(false)
   const [error, setError] = useState('')
   const [errorPulse, setErrorPulse] = useState(0)
   const reduced = useSafeReducedMotion()
+  const isDone = optimisticDone ?? todo.done
+
+  useEffect(() => {
+    if (!justToggled) return
+    const timer = window.setTimeout(() => setJustToggled(false), 360)
+    return () => window.clearTimeout(timer)
+  }, [justToggled])
 
   async function toggle() {
     if (pending) return
+    const nextDone = !todo.done
     setPending(true)
     setError('')
+    setOptimisticDone(nextDone)
+    setJustToggled(true)
     try {
-      onChange(await toggleTodo(todo.id))
+      const updated = await toggleTodo(todo.id)
+      setOptimisticDone(null)
+      onChange(updated)
     } catch (cause) {
+      setOptimisticDone(null)
+      setJustToggled(false)
       setError(cause instanceof ApiError ? cause.message : '更新失败，请重试')
       setErrorPulse(n => n + 1)
     } finally {
@@ -73,7 +90,7 @@ function TodoRow({ todo, index, justCreated, confirming, onConfirming, onChange,
     }
   }
 
-  const overdue = !todo.done && todo.dueDate !== null && daysUntil(todo.dueDate) < 0
+  const overdue = !isDone && todo.dueDate !== null && daysUntil(todo.dueDate) < 0
   return (
     <motion.li
       layout={reduced ? false : 'position'}
@@ -87,15 +104,15 @@ function TodoRow({ todo, index, justCreated, confirming, onConfirming, onChange,
       }}
       className={`module-row task-row ${justCreated ? 'is-just-created' : ''} ${confirming ? 'is-confirming-delete' : ''}`}
     >
-      <Checkbox id={`todo-check-${todo.id}`} checked={todo.done} aria-disabled={pending} aria-busy={pending}
-        onCheckedChange={() => void toggle()} className="task-toggle"
-        aria-label={`标记「${todo.title}」为${todo.done ? '未完成' : '已完成'}`} />
+      <Checkbox id={`todo-check-${todo.id}`} checked={isDone} aria-disabled={pending} aria-busy={pending}
+        onCheckedChange={() => void toggle()} className={`task-toggle ${justToggled ? 'is-just-toggled' : ''}`}
+        aria-label={`标记「${todo.title}」为${isDone ? '未完成' : '已完成'}`} />
       <div className="record-body">
-        <label htmlFor={`todo-check-${todo.id}`} className={`record-title block cursor-pointer ${todo.done ? 'text-muted-foreground' : ''}`}>
-          <span className={`todo-title-text ${todo.done ? 'is-done' : ''}`}>{todo.title}</span>
+        <label htmlFor={`todo-check-${todo.id}`} className={`record-title block cursor-pointer ${isDone ? 'text-muted-foreground' : ''}`}>
+          <span className={`todo-title-text ${isDone ? 'is-done' : ''}`}>{todo.title}</span>
         </label>
         <div className="record-meta">
-          <Badge variant={todo.done ? 'outline' : priorityVariant[todo.priority]}>{todo.priority}</Badge>
+          <Badge variant={isDone ? 'outline' : priorityVariant[todo.priority]}>{todo.priority}</Badge>
           {todo.dueDate ? (
             <time dateTime={todo.dueDate} className={overdue ? 'text-destructive' : ''}>
               {formatDateShort(todo.dueDate)}　{dueLabel(todo)}
@@ -129,22 +146,49 @@ export function TodosPage({ initialCreate = false }: { initialCreate?: boolean }
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null)
   const [notice, setNotice] = useState('')
   const [justCreatedId, setJustCreatedId] = useState<string | null>(null)
+  const requestId = useRef(0)
+  const controllerRef = useRef<AbortController | null>(null)
 
   const load = useCallback(async () => {
+    controllerRef.current?.abort()
+    const controller = new AbortController()
+    controllerRef.current = controller
+    const currentRequest = ++requestId.current
     setLoading(true)
     setError('')
     try {
-      setTodos(await listTodos())
+      const items = await listTodos(controller.signal)
+      if (currentRequest !== requestId.current || controller.signal.aborted) return
+      setTodos(items)
     } catch (error) {
+      if (currentRequest !== requestId.current || isAbortError(error)) return
       setError(error instanceof ApiError ? error.message : '加载失败，请重试')
     } finally {
-      setLoading(false)
+      if (currentRequest === requestId.current && !controller.signal.aborted) {
+        setLoading(false)
+      }
     }
   }, [])
 
   useEffect(() => {
     void load()
+    return () => {
+      controllerRef.current?.abort()
+    }
   }, [load])
+
+  useEffect(() => {
+    function onKeyDown(event: globalThis.KeyboardEvent) {
+      if (composeOpen || event.metaKey || event.ctrlKey || event.altKey) return
+      if (event.key !== 'n' && event.key !== 'N') return
+      const target = event.target as HTMLElement | null
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)) return
+      event.preventDefault()
+      setComposeOpen(true)
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [composeOpen])
 
   useEffect(() => {
     if (!justCreatedId) return
@@ -252,8 +296,12 @@ export function TodosPage({ initialCreate = false }: { initialCreate?: boolean }
           fallbackFocus={addButton} onDismiss={dismissCompose} onSubmit={handleCreate}>
           <div className="compose-title-field">
             <Label htmlFor="todo-title">待办内容</Label>
-            <Input ref={titleField} id="todo-title" value={title} onChange={event => setTitle(event.target.value)}
-              placeholder="写下要做的事" aria-invalid={Boolean(formError && !title.trim())}
+            <Input ref={titleField} id="todo-title" name="todoTitle" autoComplete="off" value={title}
+              onChange={event => {
+                setTitle(event.target.value)
+                if (formError) setFormError('')
+              }}
+              placeholder="写下要做的事…" aria-invalid={Boolean(formError && !title.trim())}
               aria-describedby={formError ? 'todo-form-error' : undefined} className="entry-input" />
           </div>
           <div className="entry-field todo-priority">
@@ -281,7 +329,7 @@ export function TodosPage({ initialCreate = false }: { initialCreate?: boolean }
           </div>
           <div className="entry-field">
             <Label htmlFor="todo-due">截止日期<span className="field-hint">选填</span></Label>
-            <DateInput id="todo-due" value={dueDate} onChange={event => setDueDate(event.target.value)}
+            <DateInput id="todo-due" name="todoDueDate" value={dueDate} onChange={event => setDueDate(event.target.value)}
               calendarIcon={<CalendarDays size={16} aria-hidden="true" />} />
           </div>
           {formError && <p key={formErrorPulse} id="todo-form-error" role="alert" className="field-error-shake mt-3 text-sm text-destructive">{formError}</p>}

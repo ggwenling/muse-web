@@ -134,22 +134,20 @@ export function RollingDigits({
   className?: string
 }) {
   const reduced = useSafeReducedMotion()
-  const prevRef = useRef(value)
-  const effectiveDirection = useRef<1 | -1>(direction)
+  const [track, setTrack] = useState<{ prev: string; dir: 1 | -1 }>({ prev: value, dir: direction })
 
-  if (prevRef.current !== value) {
-    const prevNum = Number(prevRef.current.replace(/[^0-9.-]/g, ''))
+  if (track.prev !== value) {
+    const prevNum = Number(track.prev.replace(/[^0-9.-]/g, ''))
     const nextNum = Number(value.replace(/[^0-9.-]/g, ''))
-    if (Number.isFinite(prevNum) && Number.isFinite(nextNum) && prevNum !== nextNum) {
-      effectiveDirection.current = nextNum > prevNum ? 1 : -1
-    } else {
-      effectiveDirection.current = direction
-    }
-    prevRef.current = value
+    const nextDir: 1 | -1 =
+      Number.isFinite(prevNum) && Number.isFinite(nextNum) && prevNum !== nextNum
+        ? (nextNum > prevNum ? 1 : -1)
+        : direction
+    setTrack({ prev: value, dir: nextDir })
   }
 
   const chars = Array.from(value)
-  const dir = effectiveDirection.current
+  const dir = track.dir
 
   if (reduced) {
     return <span className={className}>{value}</span>

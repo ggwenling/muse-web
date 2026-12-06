@@ -31,7 +31,6 @@
 
 .rolling-char {
   display: inline-block;
-  will-change: transform, opacity;
 }
 
 /* Pointer-tracking matte carbon sheen (warm Soot-50 under desk lamp) */
@@ -170,7 +169,6 @@
   transition: background 200ms var(--ease-smooth);
 }
 
-.module-row:has(.row-action[aria-label="取消"]),
 .module-row.is-confirming-delete {
   background: linear-gradient(
     90deg,
@@ -227,7 +225,7 @@
   100% { transform: translate(-50%, -50%) scale(1); }
 }
 
-.module-page .task-toggle[data-state="checked"]::before {
+.module-page .task-toggle.is-just-toggled[data-state="checked"]::before {
   animation: check-pop 280ms var(--ease-expo-out);
 }
 
@@ -242,8 +240,8 @@
   }
 }
 
-.module-page .task-toggle[data-state="checked"] svg path,
-.module-page .task-toggle[data-state="checked"] svg polyline {
+.module-page .task-toggle.is-just-toggled[data-state="checked"] svg path,
+.module-page .task-toggle.is-just-toggled[data-state="checked"] svg polyline {
   stroke-dasharray: 24;
   animation: check-stroke 240ms var(--ease-expo-out) 40ms both;
 }
@@ -277,7 +275,7 @@
   animation: notice-reveal 240ms var(--ease-expo-out) both;
 }
 
-/* Loading pulse (gentle warm breathing, never a jittery spinner) */
+/* Loading pulse & Soot carbon skeleton placeholders */
 @keyframes soot-breathe {
   0%, 100% { opacity: 0.45; }
   50% { opacity: 0.9; }
@@ -286,6 +284,42 @@
 .loading-breathe {
   animation: soot-breathe 1.6s ease-in-out infinite;
 }
+
+@keyframes skeleton-shimmer {
+  0% { background-position: 100% 0; }
+  100% { background-position: -100% 0; }
+}
+
+.skeleton-bar,
+.skeleton-swatch {
+  display: block;
+  border-radius: 0.5rem;
+  background: linear-gradient(
+    90deg,
+    rgb(43 41 37 / 0.65) 0%,
+    rgb(66 63 59 / 0.72) 50%,
+    rgb(43 41 37 / 0.65) 100%
+  );
+  background-size: 220% 100%;
+  animation: skeleton-shimmer 1.6s ease-in-out infinite;
+}
+
+.skeleton-heading { width: 5.5rem; height: 1.25rem; }
+.skeleton-list { margin-top: 0.75rem; border-block: 1px solid rgb(var(--border)); }
+.skeleton-row {
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
+  padding-block: 1rem;
+  border-bottom: 1px solid rgb(var(--border));
+}
+.skeleton-row:last-child { border-bottom: 0; }
+.skeleton-swatch.is-dot { width: 1.375rem; height: 1.375rem; border-radius: 999px; flex: none; margin-inline: 0.65rem; }
+.skeleton-swatch.is-tile { width: 3rem; height: 3.1rem; border-radius: 0.45rem; flex: none; }
+.skeleton-lines { flex: 1; display: grid; gap: 0.5rem; }
+.skeleton-title { height: 1.05rem; }
+.skeleton-meta { height: 0.78rem; }
+.skeleton-amount { width: 9.5rem; height: 2.6rem; border-radius: 0.6rem; }
 
 /* Native <dialog> optical depth open/close transition via @starting-style */
 .compose-dialog {
@@ -465,13 +499,15 @@
     transition: opacity 140ms linear, overlay 140ms allow-discrete, display 140ms allow-discrete;
   }
 
-  .module-page .task-toggle[data-state="checked"]::before,
-  .module-page .task-toggle[data-state="checked"] svg path,
-  .module-page .task-toggle[data-state="checked"] svg polyline,
+  .module-page .task-toggle.is-just-toggled[data-state="checked"]::before,
+  .module-page .task-toggle.is-just-toggled[data-state="checked"] svg path,
+  .module-page .task-toggle.is-just-toggled[data-state="checked"] svg polyline,
   .field-error-shake,
   .module-notice-enter,
   .module-row.is-just-created,
-  .loading-breathe {
+  .loading-breathe,
+  .skeleton-bar,
+  .skeleton-swatch {
     animation: none;
   }
 

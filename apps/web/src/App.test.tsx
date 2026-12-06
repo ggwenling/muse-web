@@ -23,6 +23,7 @@ const dashboard = {
 afterEach(() => {
   cleanup()
   vi.restoreAllMocks()
+  window.history.replaceState(null, '', '/')
 })
 
 test('renders the home page with profile and stats', async () => {
@@ -124,4 +125,28 @@ test.each([
   fireEvent(dialog, new Event('cancel', { cancelable: true }))
   expect(screen.queryByRole('dialog')).toBeNull()
   expect(screen.getByRole('button', { name: tabName }).getAttribute('aria-current')).toBe('page')
+})
+
+test('syncs active tab with URL query, document title, and keyboard arrow navigation', async () => {
+  mockFetch(url => {
+    if (url === '/api/dashboard') return dashboard
+    if (url === '/api/subscriptions/monthly-total') return { totalCNY: 0, byCategory: {}, rateDate: '2026-12-06' }
+    return []
+  })
+
+  window.history.replaceState(null, '', '/?tab=todos')
+  const user = userEvent.setup()
+  render(<App />)
+
+  expect(await screen.findByRole('heading', { level: 1, name: '待办' })).toBeTruthy()
+  expect(document.title).toBe('Muse Web · 待办')
+
+  const nav = screen.getByRole('navigation', { name: '主要导航' })
+  const todosTab = within(nav).getByRole('button', { name: '待办' })
+  todosTab.focus()
+  await user.keyboard('{ArrowRight}')
+
+  expect(await screen.findByRole('heading', { level: 1, name: '日程' })).toBeTruthy()
+  expect(window.location.search).toBe('?tab=schedule')
+  expect(document.title).toBe('Muse Web · 日程')
 })

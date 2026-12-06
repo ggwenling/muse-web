@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { LayoutGroup, motion } from 'motion/react'
 import type { Subscription, SubscriptionCategory } from '@muse/shared'
 import { Button } from '@/components/ui/button'
@@ -48,16 +48,44 @@ export function SubscriptionForm({ initial, heading, submitLabel, onSubmit, onCa
   const headingRef = useRef<HTMLHeadingElement>(null)
   const nameRef = useRef<HTMLInputElement>(null)
 
+  const dirty =
+    name !== (initial?.name ?? '') ||
+    price !== (initial ? String(initial.price) : '') ||
+    currency !== (initial?.currency ?? 'CNY') ||
+    cycle !== (initial?.cycle ?? '月') ||
+    renewalDate !== (initial?.renewalDate ?? '') ||
+    category !== (initial?.category ?? '其他') ||
+    source !== (initial?.source ?? '') ||
+    status !== (initial?.status ?? 'active')
+
+  function clearFieldError(field: string) {
+    if (!errors[field]) return
+    setErrors(prev => {
+      const next = { ...prev }
+      delete next[field]
+      return next
+    })
+  }
+
   useLayoutEffect(() => {
     const target = window.matchMedia?.('(pointer: coarse)').matches ? headingRef.current : nameRef.current
     target?.focus()
   }, [])
 
   useEffect(() => {
-    if (Object.keys(errors).length) {
+    if (!dirty || submitting) return
+    function onBeforeUnload(event: BeforeUnloadEvent) {
+      event.preventDefault()
+    }
+    window.addEventListener('beforeunload', onBeforeUnload)
+    return () => window.removeEventListener('beforeunload', onBeforeUnload)
+  }, [dirty, submitting])
+
+  useEffect(() => {
+    if (errorPulse > 0) {
       formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus()
     }
-  }, [errors])
+  }, [errorPulse])
 
   function validate(): boolean {
     const next: Record<string, string> = {}
@@ -103,6 +131,12 @@ export function SubscriptionForm({ initial, heading, submitLabel, onSubmit, onCa
       initial={reduced ? { opacity: 0 } : { opacity: 0, y: 10, filter: 'blur(3px)' }}
       animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
       transition={{ duration: 0.24, ease: EASE_OUT_EXPO }}
+      onKeyDown={(event: KeyboardEvent<HTMLElement>) => {
+        if (event.key === 'Escape' && !submitting) {
+          event.preventDefault()
+          onCancel()
+        }
+      }}
     >
       <Card className="sub-editor">
         <h2 className="panel-heading" ref={headingRef} tabIndex={-1}>{heading}</h2>
@@ -114,10 +148,15 @@ export function SubscriptionForm({ initial, heading, submitLabel, onSubmit, onCa
               </Label>
               <Input
                 id="sub-name"
+                name="subscriptionName"
+                autoComplete="off"
                 ref={nameRef}
                 value={name}
-                onChange={event => setName(event.target.value)}
-                placeholder="例如 ChatGPT Plus"
+                onChange={event => {
+                  setName(event.target.value)
+                  clearFieldError('name')
+                }}
+                placeholder="例如 ChatGPT Plus…"
                 aria-invalid={Boolean(errors.name)}
                 aria-describedby={errors.name ? 'sub-name-error' : undefined}
                 className="min-h-11 text-base"
@@ -151,10 +190,15 @@ export function SubscriptionForm({ initial, heading, submitLabel, onSubmit, onCa
               </Label>
               <Input
                 id="sub-price"
+                name="subscriptionPrice"
+                autoComplete="off"
                 inputMode="decimal"
                 value={price}
-                onChange={event => setPrice(event.target.value)}
-                placeholder="例如 30"
+                onChange={event => {
+                  setPrice(event.target.value)
+                  clearFieldError('price')
+                }}
+                placeholder="例如 30…"
                 aria-invalid={Boolean(errors.price)}
                 aria-describedby={errors.price ? 'sub-price-error' : undefined}
                 className="min-h-11 text-base"
@@ -191,10 +235,9 @@ export function SubscriptionForm({ initial, heading, submitLabel, onSubmit, onCa
                   {(['月', '年'] as const).map(value => {
                     const selected = cycle === value
                     return (
-                      <Button
+                      <button
                         key={value}
                         type="button"
-                        variant={selected ? 'default' : 'outline'}
                         aria-pressed={selected}
                         onClick={() => setCycle(value)}
                         className="min-h-11 min-w-0 flex-1 px-1.5"
@@ -208,7 +251,7 @@ export function SubscriptionForm({ initial, heading, submitLabel, onSubmit, onCa
                           />
                         )}
                         <span className="choice-label">按{value}付费</span>
-                      </Button>
+                      </button>
                     )
                   })}
                 </div>
@@ -220,8 +263,12 @@ export function SubscriptionForm({ initial, heading, submitLabel, onSubmit, onCa
               </Label>
               <DateInput
                 id="sub-renewal"
+                name="subscriptionRenewalDate"
                 value={renewalDate}
-                onChange={event => setRenewalDate(event.target.value)}
+                onChange={event => {
+                  setRenewalDate(event.target.value)
+                  clearFieldError('renewalDate')
+                }}
                 aria-invalid={Boolean(errors.renewalDate)}
                 aria-describedby={errors.renewalDate ? 'sub-renewal-error' : undefined}
               />
@@ -237,9 +284,14 @@ export function SubscriptionForm({ initial, heading, submitLabel, onSubmit, onCa
               </Label>
               <Input
                 id="sub-source"
+                name="subscriptionSource"
+                autoComplete="off"
                 value={source}
-                onChange={event => setSource(event.target.value)}
-                placeholder="例如 Google Play、官网"
+                onChange={event => {
+                  setSource(event.target.value)
+                  clearFieldError('source')
+                }}
+                placeholder="例如 Google Play、官网…"
                 aria-invalid={Boolean(errors.source)}
                 aria-describedby={errors.source ? 'sub-source-error' : undefined}
                 className="min-h-11 text-base"

@@ -9,7 +9,7 @@ import { CalendarIcon, PlusIcon } from '@/components/icons'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { ApiError, createReminder, deleteReminder, listReminders } from '@/lib/api'
+import { ApiError, createReminder, deleteReminder, isAbortError, listReminders } from '@/lib/api'
 import { daysUntil, formatDateShort } from '@/lib/format'
 import { EASE_EXIT, EASE_OUT_EXPO, itemStaggerDelay, SPRING_LAYOUT, useSafeReducedMotion } from '@/lib/motion'
 
@@ -52,22 +52,49 @@ export function SchedulePage({ initialCreate = false }: { initialCreate?: boolea
   const [notice, setNotice] = useState('')
   const [justCreatedId, setJustCreatedId] = useState<string | null>(null)
   const reduced = useSafeReducedMotion()
+  const requestId = useRef(0)
+  const controllerRef = useRef<AbortController | null>(null)
 
   const load = useCallback(async () => {
+    controllerRef.current?.abort()
+    const controller = new AbortController()
+    controllerRef.current = controller
+    const currentRequest = ++requestId.current
     setLoading(true)
     setError('')
     try {
-      setReminders(await listReminders())
+      const items = await listReminders(controller.signal)
+      if (currentRequest !== requestId.current || controller.signal.aborted) return
+      setReminders(items)
     } catch (error) {
+      if (currentRequest !== requestId.current || isAbortError(error)) return
       setError(error instanceof ApiError ? error.message : '加载失败，请重试')
     } finally {
-      setLoading(false)
+      if (currentRequest === requestId.current && !controller.signal.aborted) {
+        setLoading(false)
+      }
     }
   }, [])
 
   useEffect(() => {
     void load()
+    return () => {
+      controllerRef.current?.abort()
+    }
   }, [load])
+
+  useEffect(() => {
+    function onKeyDown(event: globalThis.KeyboardEvent) {
+      if (composeOpen || event.metaKey || event.ctrlKey || event.altKey) return
+      if (event.key !== 'n' && event.key !== 'N') return
+      const target = event.target as HTMLElement | null
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)) return
+      event.preventDefault()
+      setComposeOpen(true)
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [composeOpen])
 
   useEffect(() => {
     if (!justCreatedId) return
@@ -204,26 +231,38 @@ export function SchedulePage({ initialCreate = false }: { initialCreate?: boolea
           fallbackFocus={addButton} onDismiss={dismissCompose} onSubmit={handleCreate}>
           <div className="compose-title-field">
             <Label htmlFor="reminder-title">提醒内容</Label>
-            <Input id="reminder-title"
+            <Input id="reminder-title" name="reminderTitle" autoComplete="off"
               aria-invalid={formError?.field === 'title'}
               aria-describedby={formError?.field === 'title' ? 'reminder-error' : undefined}
-              ref={titleField} value={title} onChange={event => setTitle(event.target.value)}
-              placeholder="例如交水电费" className="entry-input" />
+              ref={titleField} value={title}
+              onChange={event => {
+                setTitle(event.target.value)
+                if (formError?.field === 'title') setFormError(null)
+              }}
+              placeholder="例如交水电费…" className="entry-input" />
           </div>
           <div className="entry-field">
             <Label htmlFor="reminder-date">事项日期</Label>
-            <DateInput id="reminder-date"
+            <DateInput id="reminder-date" name="reminderDate"
               aria-invalid={formError?.field === 'date'}
               aria-describedby={formError?.field === 'date' ? 'reminder-error' : undefined}
-              ref={dateField} value={date} onChange={event => setDate(event.target.value)} />
+              ref={dateField} value={date}
+              onChange={event => {
+                setDate(event.target.value)
+                if (formError?.field === 'date') setFormError(null)
+              }} />
           </div>
           <div className="entry-field">
             <Label htmlFor="reminder-days">提前天数</Label>
             <div className="reminder-days-row">
-              <Input type="number" min={0} step={1} id="reminder-days"
+              <Input type="number" min={0} step={1} id="reminder-days" name="reminderDays" autoComplete="off"
               aria-invalid={formError?.field === 'days'}
               aria-describedby={formError?.field === 'days' ? 'reminder-error' : undefined}
-              ref={daysField} inputMode="numeric" value={daysBefore} onChange={event => setDaysBefore(event.target.value)}
+              ref={daysField} inputMode="numeric" value={daysBefore}
+              onChange={event => {
+                setDaysBefore(event.target.value)
+                if (formError?.field === 'days') setFormError(null)
+              }}
                 className="entry-input" />
               <span aria-hidden="true">天</span>
             </div>

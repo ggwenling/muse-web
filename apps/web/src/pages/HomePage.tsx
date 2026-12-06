@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
-import { ArrowUpRight, ChevronDown, CircleCheck } from 'lucide-react'
+import { AlertCircle, ArrowUpRight, ChevronDown, CircleCheck, Clock } from 'lucide-react'
 import { AnimatePresence, LayoutGroup, motion } from 'motion/react'
 import type { ReminderEvent, Subscription, Todo } from '@muse/shared'
 import { PlusIcon, WalletIcon } from '@/components/icons'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import {
-  ApiError, getDashboard, listReminders, listSubscriptions, listTodos, type DashboardData,
+  ApiError, getDashboard, isAbortError, listReminders, listSubscriptions, listTodos, type DashboardData,
 } from '@/lib/api'
 import { formatDateShort, formatMoney } from '@/lib/format'
 import {
@@ -61,9 +61,21 @@ function HomeDisclosure({ className, label, children }: {
     <div className={`home-disclosure ${className}`} ref={root} onBlur={event => {
       if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false)
     }} onKeyDown={event => {
-      if (open && event.key === 'Escape') {
+      if (!open) return
+      if (event.key === 'Escape') {
         setOpen(false)
         trigger.current?.focus()
+        return
+      }
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp' || event.key === 'Home' || event.key === 'End') {
+        const items = Array.from(root.current?.querySelectorAll<HTMLButtonElement>('.home-popover button') ?? [])
+        if (!items.length) return
+        event.preventDefault()
+        const current = items.indexOf(document.activeElement as HTMLButtonElement)
+        if (event.key === 'Home') items[0].focus()
+        else if (event.key === 'End') items[items.length - 1].focus()
+        else if (event.key === 'ArrowDown') items[(current + 1) % items.length].focus()
+        else items[(current - 1 + items.length) % items.length].focus()
       }
     }}>
       <button ref={trigger} type="button" className="home-disclosure-trigger" aria-expanded={open}
@@ -114,25 +126,41 @@ export function HomePage({ onNavigate }: { onNavigate: (target: HomeNavigateTarg
   const [period, setPeriod] = useState<'today' | 'week'>('today')
   const periodChanged = useRef(false)
   const reduced = useSafeReducedMotion()
+  const requestId = useRef(0)
+  const controllerRef = useRef<AbortController | null>(null)
   const { ref: accountRef, sheenProps: accountSheen } = useCarbonSheen<HTMLElement>()
 
   const load = useCallback(async () => {
+    controllerRef.current?.abort()
+    const controller = new AbortController()
+    controllerRef.current = controller
+    const currentRequest = ++requestId.current
     setLoading(true)
     setError('')
     try {
       const [dashboard, subscriptions, todos, reminders] = await Promise.all([
-        getDashboard(), listSubscriptions(), listTodos(), listReminders(),
+        getDashboard(controller.signal),
+        listSubscriptions(controller.signal),
+        listTodos(controller.signal),
+        listReminders(controller.signal),
       ])
+      if (currentRequest !== requestId.current || controller.signal.aborted) return
       setData({ dashboard, subscriptions, todos, reminders })
     } catch (cause) {
+      if (currentRequest !== requestId.current || isAbortError(cause)) return
       setError(cause instanceof ApiError ? cause.message : '加载失败，请重试')
     } finally {
-      setLoading(false)
+      if (currentRequest === requestId.current && !controller.signal.aborted) {
+        setLoading(false)
+      }
     }
   }, [])
 
   useEffect(() => {
     void load()
+    return () => {
+      controllerRef.current?.abort()
+    }
   }, [load])
 
   const parts = Object.fromEntries(dateFormat.formatToParts(new Date()).map(part => [part.type, part.value]))
@@ -191,8 +219,14 @@ export function HomePage({ onNavigate }: { onNavigate: (target: HomeNavigateTarg
           <span className="home-avatar" role="img" aria-label="张文灵">文</span>
         </div>
 
-        <p className={`home-status ${loading ? 'loading-breathe' : ''}`} role="status">
-          <CircleCheck aria-hidden="true" />
+        <p className={`home-status ${loading ? 'loading-breathe' : ''} ${error ? 'text-destructive' : ''}`} role="status">
+          {error ? (
+            <AlertCircle aria-hidden="true" />
+          ) : !loading && (digest || renewalSummary) ? (
+            <Clock aria-hidden="true" />
+          ) : (
+            <CircleCheck aria-hidden="true" />
+          )}
           <motion.span
             key={statusText}
             initial={reduced ? { opacity: 0 } : { opacity: 0, y: 4 }}

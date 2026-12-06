@@ -12,6 +12,7 @@ import {
   createSubscription,
   deleteSubscription,
   getMonthlyTotal,
+  isAbortError,
   listSubscriptions,
   updateSubscription,
   type MonthlyTotal,
@@ -49,6 +50,8 @@ export function SubscriptionsPage({ initialCreate = false }: { initialCreate?: b
   const addButton = useRef<HTMLButtonElement>(null)
   const restoreFocus = useRef(false)
   const totalRequest = useRef(0)
+  const loadRequest = useRef(0)
+  const controllerRef = useRef<AbortController | null>(null)
   const [totalError, setTotalError] = useState(false)
   const reduced = useSafeReducedMotion()
   const { ref: statementRef, sheenProps: statementSheen } = useCarbonSheen<HTMLElement>()
@@ -80,22 +83,52 @@ export function SubscriptionsPage({ initialCreate = false }: { initialCreate?: b
   }, [form])
 
   const load = useCallback(async () => {
+    controllerRef.current?.abort()
+    const controller = new AbortController()
+    controllerRef.current = controller
+    const currentRequest = ++loadRequest.current
     setLoading(true)
     setError('')
     try {
-      const [items, monthly] = await Promise.all([listSubscriptions(), getMonthlyTotal()])
+      const [items, monthly] = await Promise.all([
+        listSubscriptions(controller.signal),
+        getMonthlyTotal(controller.signal),
+      ])
+      if (currentRequest !== loadRequest.current || controller.signal.aborted) return
       setSubscriptions([...items].sort(sortSubscriptions))
       setTotal(monthly)
     } catch (error) {
+      if (currentRequest !== loadRequest.current || isAbortError(error)) return
       setError(error instanceof ApiError ? error.message : '加载失败，请重试')
     } finally {
-      setLoading(false)
+      if (currentRequest === loadRequest.current && !controller.signal.aborted) {
+        setLoading(false)
+      }
     }
   }, [])
 
   useEffect(() => {
     void load()
+    return () => {
+      controllerRef.current?.abort()
+    }
   }, [load])
+
+  useEffect(() => {
+    function onKeyDown(event: globalThis.KeyboardEvent) {
+      if (form || event.metaKey || event.ctrlKey || event.altKey) return
+      if (event.key !== 'n' && event.key !== 'N') return
+      const target = event.target as HTMLElement | null
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)) return
+      event.preventDefault()
+      opener.current = addButton.current
+      setConfirmDeleteId(null)
+      setNotice('')
+      setForm({ kind: 'create' })
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [form])
 
   async function handleCreate(values: SubscriptionInput) {
     const created = await createSubscription(values)
