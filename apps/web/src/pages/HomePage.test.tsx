@@ -1,216 +1,140 @@
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, test, vi } from 'vitest'
 import type { DashboardData } from '@/lib/api'
 import { HomePage } from './HomePage'
 
+const today = '2026-12-07'
+const todayTodo = { id: 't1', title: '复习数据库原理', priority: '高', dueDate: today, done: false } as const
+const subscription = {
+  id: 's1', name: 'ChatGPT Plus', price: 30, currency: 'USD', cycle: '月',
+  renewalDate: '2026-12-11', category: 'AI', source: 'Google Play', status: 'active',
+} as const
 const dashboard: DashboardData = {
-  todayTodos: [
-    { id: 't1', title: '复习数据库原理', priority: '高', dueDate: '2026-12-05', done: false },
+  todayTodos: [todayTodo], upcoming: [],
+  upcomingSubscriptions: [subscription],
+  monthlyTotalCNY: 288.5, monthlyTotalComplete: true,
+}
+const resources: Record<string, unknown> = {
+  '/api/dashboard': dashboard,
+  '/api/subscriptions': [subscription, { ...subscription, id: 's2', status: 'cancelled' }],
+  '/api/todos': [
+    todayTodo,
+    { ...todayTodo, id: 't2', dueDate: '2026-12-11' },
+    { ...todayTodo, id: 't3', dueDate: '2026-12-14' },
+    { ...todayTodo, id: 't4', done: true },
   ],
-  upcoming: [
-    {
-      id: 'r1',
-      title: 'ChatGPT Plus 续费',
-      date: '2026-12-28',
-      daysBefore: 3,
-      source: 'subscription',
-      sourceId: 's1',
-    },
+  '/api/reminders': [
+    { id: 'r1', title: '续费', date: '2026-12-08', daysBefore: 3, source: 'subscription', sourceId: 's1' },
+    { id: 'r2', title: '交水电费', date: '2026-12-09', daysBefore: 2, source: 'manual', sourceId: null },
+    { id: 'r3', title: '培训', date: '2026-12-15', daysBefore: 1, source: 'manual', sourceId: null },
   ],
-  upcomingSubscriptions: [
-    {
-      id: 's1',
-      name: 'ChatGPT Plus',
-      price: 30,
-      currency: 'USD',
-      cycle: '月',
-      renewalDate: '2026-12-28',
-      category: 'AI',
-      source: 'Google Play',
-      status: 'active',
-    },
-  ],
-  monthlyTotalCNY: 288.5,
-  monthlyTotalComplete: true,
 }
 
-const subscriptions = [
-  {
-    id: 's1',
-    name: 'ChatGPT Plus',
-    price: 30,
-    currency: 'USD',
-    cycle: '月',
-    renewalDate: '2026-12-28',
-    category: 'AI',
-    source: 'Google Play',
-    status: 'active',
-  },
-  {
-    id: 's2',
-    name: 'Spotify',
-    price: 10,
-    currency: 'USD',
-    cycle: '月',
-    renewalDate: '2026-12-10',
-    category: '音乐',
-    source: '官网',
-    status: 'active',
-  },
-]
-
-const todos = [
-  { id: 't1', title: '复习数据库原理', priority: '高', dueDate: '2026-12-05', done: false },
-  { id: 't2', title: '交 IT 企业调研报告', priority: '中', dueDate: '2026-12-07', done: false },
-]
-
-const reminders = [
-  {
-    id: 'r1',
-    title: 'ChatGPT Plus 续费',
-    date: '2026-12-28',
-    daysBefore: 3,
-    source: 'subscription',
-    sourceId: 's1',
-  },
-  { id: 'r2', title: '交水电费', date: '2026-12-15', daysBefore: 1, source: 'manual', sourceId: null },
-]
-
-function mockFetch(handler: (url: string) => unknown) {
+function mockHome(overrides: Record<string, unknown> = {}) {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date(`${today}T04:00:00Z`))
   return vi.spyOn(globalThis, 'fetch').mockImplementation(async input => {
     const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
-    const body = handler(url)
-    return new Response(JSON.stringify(body), { status: 200 })
+    const payload = { ...resources, ...overrides }[url]
+    if (payload === undefined) throw new Error(`unexpected ${url}`)
+    return new Response(JSON.stringify(payload), { status: 200 })
   })
 }
 
 afterEach(() => {
   cleanup()
   vi.restoreAllMocks()
+  vi.useRealTimers()
 })
 
-test('renders profile, stats, today focus and one-line summaries', async () => {
-  mockFetch(url => {
-    if (url === '/api/dashboard') return dashboard
-    if (url === '/api/subscriptions') return subscriptions
-    if (url === '/api/todos') return todos
-    if (url === '/api/reminders') return reminders
-    throw new Error(`unexpected ${url}`)
-  })
-
+test('renders real counts and spend, then switches the overview to this week', async () => {
+  mockHome()
+  const user = userEvent.setup()
   render(<HomePage onNavigate={() => {}} />)
+  const overview = screen.getByRole('region', { name: '今日概览' })
+  expect(await within(overview).findByRole('button', { name: '1 未完成待办' })).toBeTruthy()
+  expect(within(overview).getByRole('button', { name: '1 待处理提醒' })).toBeTruthy()
+  expect(within(overview).getByRole('button', { name: '1 生效订阅' })).toBeTruthy()
+  expect(screen.getByRole('status').textContent).toBe('今天有 1 个到期待办、1 条提醒，7 天内有 1 笔续费')
+  expect(screen.getByRole('region', { name: '本月订阅' }).textContent).toContain('¥288.50')
 
-  await waitFor(() => {
-    expect(screen.getByText('张文灵')).toBeTruthy()
-  })
-  expect(screen.getByText('今日概览')).toBeTruthy()
-  // Stats: 2 active subscriptions, 2 incomplete todos, 2 reminders, ¥288.50 total
-  expect(screen.getByText('本月订阅')).toBeTruthy()
-  expect(screen.getByText('未完成待办')).toBeTruthy()
-  expect(screen.getByText('待处理提醒')).toBeTruthy()
-  expect(screen.getByText(/288\.50/)).toBeTruthy()
-  expect(screen.getByText('今天有 1 个待办。')).toBeTruthy()
-  expect(screen.getByRole('button', { name: '7 天内有 1 笔续费' })).toBeTruthy()
-  // One-line summaries: next renewal is Spotify (12-10), most urgent todo is 复习数据库原理 (today), nearest reminder is 交水电费 (12-15)
-  expect(screen.getByText(/下一笔：Spotify/)).toBeTruthy()
-  expect(screen.getByText(/最紧急：复习数据库原理/)).toBeTruthy()
-  expect(screen.getByText(/最近提醒：交水电费/)).toBeTruthy()
-  // No detail lists on the home page: no prices, no checkboxes, no full reminder list
-  expect(screen.queryByText('$10.00')).toBeNull()
-  expect(screen.queryByRole('checkbox')).toBeNull()
-  expect(screen.queryByText('ChatGPT Plus 续费')).toBeNull()
+  const week = within(overview).getByRole('button', { name: '本周' })
+  await user.click(week)
+  expect(week.getAttribute('aria-pressed')).toBe('true')
+  expect(screen.getByRole('heading', { name: '本周概览' })).toBeTruthy()
+  expect(within(overview).getByRole('button', { name: '2 未完成待办' })).toBeTruthy()
+  expect(within(overview).getByRole('button', { name: '2 待处理提醒' })).toBeTruthy()
+  expect(within(overview).getByRole('button', { name: '1 生效订阅' })).toBeTruthy()
 })
 
-test('summary rows navigate to their tabs', async () => {
-  mockFetch(url => {
-    if (url === '/api/dashboard') return dashboard
-    if (url === '/api/subscriptions') return subscriptions
-    if (url === '/api/todos') return todos
-    if (url === '/api/reminders') return reminders
-    throw new Error(`unexpected ${url}`)
-  })
-
+test('overview rows and the date menu navigate to the corresponding modules', async () => {
+  mockHome()
   const onNavigate = vi.fn()
   const user = userEvent.setup()
   render(<HomePage onNavigate={onNavigate} />)
 
-  await waitFor(() => {
-    expect(screen.getByText('张文灵')).toBeTruthy()
-  })
-  await user.click(screen.getByRole('button', { name: /下一笔：Spotify/ }))
-  expect(onNavigate).toHaveBeenCalledWith('subscriptions')
-  await user.click(screen.getByRole('button', { name: /最紧急：复习数据库原理/ }))
-  expect(onNavigate).toHaveBeenCalledWith('todos')
-  await user.click(screen.getByRole('button', { name: /最近提醒：交水电费/ }))
-  expect(onNavigate).toHaveBeenCalledWith('schedule')
+  await user.click(await screen.findByRole('button', { name: '1 生效订阅' }))
+  expect(onNavigate).toHaveBeenLastCalledWith('subscriptions')
+  await user.click(screen.getByRole('button', { name: '1 未完成待办' }))
+  expect(onNavigate).toHaveBeenLastCalledWith('todos')
+  await user.click(screen.getByRole('button', { name: '1 待处理提醒' }))
+  expect(onNavigate).toHaveBeenLastCalledWith('schedule')
+  await user.click(screen.getByRole('button', { name: /12月7日.*星期一/ }))
   await user.click(screen.getByRole('button', { name: '7 天内有 1 笔续费' }))
   expect(onNavigate).toHaveBeenLastCalledWith('subscriptions')
 })
 
-test('shows empty states when there is nothing', async () => {
-  mockFetch(url => {
-    if (url === '/api/dashboard') {
-      return {
-        todayTodos: [],
-        upcoming: [],
-        upcomingSubscriptions: [],
-        monthlyTotalCNY: 0,
-        monthlyTotalComplete: true,
-      }
-    }
-    if (url === '/api/subscriptions') return []
-    if (url === '/api/todos') return []
-    if (url === '/api/reminders') return []
-    throw new Error(`unexpected ${url}`)
+test('shows an upcoming renewal after its reminder day without opening the date menu', async () => {
+  const renewal = { ...subscription, renewalDate: '2026-12-09' }
+  mockHome({
+    '/api/dashboard': { ...dashboard, todayTodos: [], upcomingSubscriptions: [renewal] },
+    '/api/subscriptions': [renewal], '/api/todos': [],
+    '/api/reminders': [{ id: 'r1', title: '续费', source: 'subscription', sourceId: renewal.id, date: '2026-12-06', daysBefore: 3 }],
   })
-
   render(<HomePage onNavigate={() => {}} />)
-
-  await waitFor(() => {
-    expect(screen.getByText('今天没有待办和续费提醒。')).toBeTruthy()
-  })
-  expect(screen.getByText('暂无订阅')).toBeTruthy()
-  expect(screen.getByText('暂无待办')).toBeTruthy()
-  expect(screen.getByText('暂无提醒')).toBeTruthy()
+  expect(await within(screen.getByRole('status')).findByText('7 天内有 1 笔续费')).toBeTruthy()
 })
 
-test('opens subscriptions from the focus section when only a renewal is upcoming', async () => {
-  mockFetch(url => url === '/api/dashboard' ? { ...dashboard, todayTodos: [] } : [])
-  const onNavigate = vi.fn()
-  const user = userEvent.setup()
-  render(<HomePage onNavigate={onNavigate} />)
+test('matches the reference empty state with zeros', async () => {
+  mockHome({
+    '/api/dashboard': { ...dashboard, todayTodos: [], upcomingSubscriptions: [], monthlyTotalCNY: 0 },
+    '/api/subscriptions': [], '/api/todos': [], '/api/reminders': [],
+  })
+  render(<HomePage onNavigate={() => {}} />)
+  expect(await screen.findByText('今天没有待办和续费提醒')).toBeTruthy()
+  expect(screen.getByRole('button', { name: '0 未完成待办' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: '0 待处理提醒' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: '0 生效订阅' })).toBeTruthy()
+  expect(screen.getByText('0 个生效订阅')).toBeTruthy()
+})
 
-  expect(await screen.findByText('未来 7 天有 1 笔续费。')).toBeTruthy()
-  await user.click(screen.getByRole('button', { name: '查看续费' }))
-  expect(onNavigate).toHaveBeenCalledWith('subscriptions')
-  expect(screen.queryByRole('button', { name: '查看待办' })).toBeNull()
+test('closes the creation panel on Escape and returns focus to its trigger', async () => {
+  mockHome()
+  const user = userEvent.setup()
+  render(<HomePage onNavigate={() => {}} />)
+  const trigger = screen.getByRole('button', { name: '新建' })
+  await user.click(trigger)
+  await user.tab()
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: '添加订阅' }))
+  await user.keyboard('{Escape}')
+  expect(trigger.getAttribute('aria-expanded')).toBe('false')
+  expect(document.activeElement).toBe(trigger)
+  await user.click(trigger)
+  await user.tab({ shift: true })
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: '管理订阅' }))
+  expect(trigger.getAttribute('aria-expanded')).toBe('false')
 })
 
 test('shows an error and retry when loading fails', async () => {
   vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('network down'))
-
   render(<HomePage onNavigate={() => {}} />)
-
-  await waitFor(() => {
-    expect(screen.getByRole('alert')).toBeTruthy()
-  })
+  expect(await screen.findByRole('alert')).toBeTruthy()
   expect(screen.getByRole('button', { name: '重试' })).toBeTruthy()
 })
 
-test('notes when the monthly total is incomplete', async () => {
-  mockFetch(url => {
-    if (url === '/api/dashboard') return { ...dashboard, monthlyTotalComplete: false }
-    if (url === '/api/subscriptions') return subscriptions
-    if (url === '/api/todos') return todos
-    if (url === '/api/reminders') return reminders
-    throw new Error(`unexpected ${url}`)
-  })
-
+test('notes that the monthly total is incomplete when exchange rates are missing', async () => {
+  mockHome({ '/api/dashboard': { ...dashboard, monthlyTotalComplete: false } })
   render(<HomePage onNavigate={() => {}} />)
-
-  await waitFor(() => {
-    expect(screen.getByText(/汇率暂不可用/)).toBeTruthy()
-  })
-  expect(screen.getByRole('heading', { name: /本月订阅.*小计/ })).toBeTruthy()
+  await waitFor(() => expect(screen.getByText(/汇率暂不可用/)).toBeTruthy())
 })

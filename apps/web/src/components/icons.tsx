@@ -84,9 +84,9 @@ export function BellIcon(props: IconProps) {
 export function WalletIcon(props: IconProps) {
   return (
     <svg {...base(props)}>
-      <path d="M3 7a2 2 0 0 1 2-2h13a1 1 0 0 1 1 1v2" />
-      <path d="M3 7v10a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1H5a2 2 0 0 1-2-2Z" />
-      <path d="M16 14h.01" />
+      <path d="M2 10V7.5a3 3 0 0 1 2.4-2.9l11.1-2.1a3 3 0 0 1 3.5 2.9V7" />
+      <rect x="2" y="7" width="20" height="14" rx="3" />
+      <circle cx="18" cy="14" r="1.8" fill="currentColor" stroke="none" />
     </svg>
   )
 }

@@ -1,0 +1,481 @@
+/* Global Tactile Carbon motion grammar & ambient material choreography */
+
+:root {
+  --ease-expo-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-smooth: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-exit: cubic-bezier(0.4, 0, 1, 1);
+  --dur-instant: 120ms;
+  --dur-fast: 180ms;
+  --dur-standard: 240ms;
+  --dur-dialog: 280ms;
+}
+
+/* Rolling mechanical odometer digits */
+.rolling-digits {
+  display: inline-flex;
+  flex-wrap: wrap;
+  max-inline-size: 100%;
+  align-items: baseline;
+  font-variant-numeric: lining-nums tabular-nums;
+}
+
+.rolling-slot {
+  position: relative;
+  display: inline-grid;
+  overflow: hidden;
+  vertical-align: bottom;
+  /* Small vertical padding prevents tall glyphs from clipping during roll */
+  margin-block: -0.06em;
+  padding-block: 0.06em;
+}
+
+.rolling-char {
+  display: inline-block;
+  will-change: transform, opacity;
+}
+
+/* Pointer-tracking matte carbon sheen (warm Soot-50 under desk lamp) */
+.carbon-surface {
+  --mx: 50%;
+  --my: 0%;
+  --sheen: 0;
+  position: relative;
+  isolation: isolate;
+  transition:
+    border-color var(--dur-fast) var(--ease-smooth),
+    box-shadow var(--dur-standard) var(--ease-expo-out);
+}
+
+.carbon-surface::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: var(--sheen);
+  background: radial-gradient(
+    280px circle at var(--mx) var(--my),
+    rgb(239 237 233 / 0.055),
+    rgb(239 237 233 / 0.015) 42%,
+    transparent 72%
+  );
+  transition: opacity 280ms var(--ease-smooth);
+}
+
+/* Specular top edge hairline that subtly brightens on hover */
+.carbon-surface::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow: inset 0 1px 0 rgb(239 237 233 / 0.06);
+  transition: box-shadow var(--dur-standard) var(--ease-smooth);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .carbon-surface:hover {
+    border-color: rgb(91 88 83);
+  }
+  .carbon-surface:hover::after {
+    box-shadow: inset 0 1px 0 rgb(239 237 233 / 0.11);
+  }
+}
+
+/* Conversational diagonal arrow nudge (↗) */
+.muse-arrow-trigger svg.muse-arrow,
+.home-metrics button .home-metric-label svg,
+.home-account-footer button svg,
+.module-empty button svg {
+  transition: transform var(--dur-fast) var(--ease-expo-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .muse-arrow-trigger:hover svg.muse-arrow,
+  .home-metrics button:hover .home-metric-label svg,
+  .home-account-footer button:hover svg,
+  .module-empty button:hover svg {
+    transform: translate(2.5px, -2.5px);
+  }
+}
+
+/* Disclosure trigger chevrons & plus-to-close rotation */
+.home-disclosure-trigger svg.disclosure-chevron {
+  transition: transform 220ms var(--ease-expo-out);
+}
+.home-disclosure-trigger[aria-expanded="true"] svg.disclosure-chevron {
+  transform: rotate(180deg);
+}
+
+.home-new .home-disclosure-trigger svg {
+  transition: transform 240ms var(--ease-expo-out);
+}
+.home-new .home-disclosure-trigger[aria-expanded="true"] svg {
+  transform: rotate(45deg);
+}
+
+/* Shared-element gliding pill backing for nav, period switcher & choice groups */
+.motion-pill-track {
+  position: relative;
+}
+
+.motion-pill-item {
+  position: relative;
+  z-index: 1;
+}
+
+.motion-pill-bg {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+/* Animated strike-through sweep for completed todos */
+.todo-title-text {
+  position: relative;
+  display: inline;
+  background-image: linear-gradient(currentColor, currentColor);
+  background-position: 0 54%;
+  background-repeat: no-repeat;
+  background-size: 0% 1.5px;
+  transition:
+    color var(--dur-standard) var(--ease-smooth),
+    background-size 300ms var(--ease-expo-out);
+}
+
+.todo-title-text.is-done {
+  background-size: 100% 1.5px;
+}
+
+/* Newly created row arrival pulse (warm Soot highlight that gently settles) */
+@keyframes row-arrival-glow {
+  0% {
+    background-color: rgb(239 237 233 / 0.085);
+  }
+  100% {
+    background-color: transparent;
+  }
+}
+
+.module-row.is-just-created {
+  animation: row-arrival-glow 900ms var(--ease-expo-out) both;
+}
+
+/* Subtle row surface illumination, delete-armed tint & schedule date tile response */
+.module-row {
+  position: relative;
+  transition: background 200ms var(--ease-smooth);
+}
+
+.module-row:has(.row-action[aria-label="取消"]),
+.module-row.is-confirming-delete {
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgb(239 181 167 / 0.055) 14%,
+    rgb(239 181 167 / 0.055) 86%,
+    transparent
+  );
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .module-row:not(.is-confirming-delete):hover {
+    background: linear-gradient(
+      90deg,
+      transparent,
+      rgb(239 237 233 / 0.03) 12%,
+      rgb(239 237 233 / 0.03) 88%,
+      transparent
+    );
+  }
+  .module-row:hover .schedule-day {
+    border-color: rgb(91 88 83);
+    transform: translateY(-1px);
+  }
+}
+
+.schedule-day {
+  transition:
+    border-color var(--dur-fast) var(--ease-smooth),
+    transform var(--dur-fast) var(--ease-expo-out);
+}
+
+/* Tactile checkbox circle spring & check mark reveal */
+.module-page .task-toggle::before {
+  transition:
+    background-color var(--dur-fast) var(--ease-smooth),
+    border-color var(--dur-fast) var(--ease-smooth),
+    transform 220ms var(--ease-expo-out);
+}
+
+.module-page .task-toggle:active::before {
+  transform: translate(-50%, -50%) scale(0.86);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .module-page .task-toggle:hover::before {
+    border-color: rgb(var(--foreground));
+  }
+}
+
+@keyframes check-pop {
+  0% { transform: translate(-50%, -50%) scale(0.84); }
+  55% { transform: translate(-50%, -50%) scale(1.08); }
+  100% { transform: translate(-50%, -50%) scale(1); }
+}
+
+.module-page .task-toggle[data-state="checked"]::before {
+  animation: check-pop 280ms var(--ease-expo-out);
+}
+
+@keyframes check-stroke {
+  from {
+    stroke-dashoffset: 24;
+    opacity: 0;
+  }
+  to {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+}
+
+.module-page .task-toggle[data-state="checked"] svg path,
+.module-page .task-toggle[data-state="checked"] svg polyline {
+  stroke-dasharray: 24;
+  animation: check-stroke 240ms var(--ease-expo-out) 40ms both;
+}
+
+/* Validation micro-shake when an invalid field refuses submit */
+@keyframes field-shake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-4px); }
+  45% { transform: translateX(4px); }
+  70% { transform: translateX(-2px); }
+  88% { transform: translateX(1.5px); }
+}
+
+.field-error-shake {
+  animation: field-shake 260ms var(--ease-smooth);
+}
+
+/* Notice banner crisp left-edge reveal */
+@keyframes notice-reveal {
+  from {
+    opacity: 0;
+    transform: translateX(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.module-notice-enter {
+  animation: notice-reveal 240ms var(--ease-expo-out) both;
+}
+
+/* Loading pulse (gentle warm breathing, never a jittery spinner) */
+@keyframes soot-breathe {
+  0%, 100% { opacity: 0.45; }
+  50% { opacity: 0.9; }
+}
+
+.loading-breathe {
+  animation: soot-breathe 1.6s ease-in-out infinite;
+}
+
+/* Native <dialog> optical depth open/close transition via @starting-style */
+.compose-dialog {
+  box-shadow:
+    inset 0 1px 0 rgb(239 237 233 / 0.1),
+    0 18px 48px rgb(10 9 8 / 0.56);
+  transition:
+    opacity var(--dur-dialog) var(--ease-expo-out),
+    transform var(--dur-dialog) var(--ease-expo-out),
+    overlay var(--dur-dialog) allow-discrete,
+    display var(--dur-dialog) allow-discrete;
+  opacity: 0;
+  transform: translateY(12px) scale(0.965);
+}
+
+/* Conversational icon gestures on primary add CTA & dialog close */
+.module-page .module-add svg {
+  transition: transform 240ms var(--ease-expo-out);
+}
+
+.compose-header .compose-close svg {
+  transition: transform 220ms var(--ease-expo-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .module-page .module-add:hover svg {
+    transform: rotate(90deg);
+  }
+  .compose-header .compose-close:hover svg {
+    transform: rotate(90deg);
+  }
+}
+
+/* Popover child item micro-stagger */
+@keyframes popover-item-enter {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.home-popover > button,
+.home-popover > p {
+  animation: popover-item-enter 200ms var(--ease-expo-out) both;
+}
+
+.home-popover > :nth-child(2) { animation-delay: 28ms; }
+.home-popover > :nth-child(3) { animation-delay: 56ms; }
+
+.compose-dialog[open] {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+}
+
+@starting-style {
+  .compose-dialog[open] {
+    opacity: 0;
+    transform: translateY(12px) scale(0.965);
+  }
+}
+
+.compose-dialog::backdrop {
+  backdrop-filter: blur(0px);
+  opacity: 0;
+  transition:
+    opacity var(--dur-dialog) var(--ease-expo-out),
+    backdrop-filter var(--dur-dialog) var(--ease-expo-out),
+    overlay var(--dur-dialog) allow-discrete,
+    display var(--dur-dialog) allow-discrete;
+}
+
+.compose-dialog[open]::backdrop {
+  backdrop-filter: blur(6px);
+  opacity: 1;
+}
+
+@starting-style {
+  .compose-dialog[open]::backdrop {
+    backdrop-filter: blur(0px);
+    opacity: 0;
+  }
+}
+
+/* Tactile button & input responsiveness */
+.module-page input,
+.module-page [role="combobox"],
+.home-month .home-disclosure-trigger,
+.home-date .home-disclosure-trigger {
+  transition:
+    border-color var(--dur-fast) var(--ease-smooth),
+    background-color var(--dur-fast) var(--ease-smooth),
+    color var(--dur-fast) var(--ease-smooth),
+    box-shadow var(--dur-fast) var(--ease-smooth);
+}
+
+.module-page input:focus-visible,
+.module-page [role="combobox"]:focus-visible {
+  border-color: rgb(var(--foreground) / 0.72);
+}
+
+/* Avatar subtle tactile response */
+.home-avatar {
+  transition:
+    transform 220ms var(--ease-expo-out),
+    box-shadow 220ms var(--ease-smooth),
+    background-color 180ms var(--ease-smooth);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .home-avatar:hover {
+    transform: scale(1.05);
+    box-shadow: 0 0 0 1px rgb(239 237 233 / 0.16), 0 6px 16px rgb(10 9 8 / 0.35);
+  }
+}
+
+/* Metric counter interactive tactile press */
+.home-metrics button {
+  border-radius: 0.625rem;
+  transition: transform 140ms var(--ease-expo-out);
+}
+
+.home-metrics button:active {
+  transform: scale(0.975);
+}
+
+.home-metrics button .home-metric-number {
+  transition: color var(--dur-fast) var(--ease-smooth);
+}
+
+.home-metrics button .home-metric-label {
+  transition: color var(--dur-fast) var(--ease-smooth);
+}
+
+/* Intentional reduced-motion path: remove spatial travel, blur, and shake while keeping legible state feedback */
+@media (prefers-reduced-motion: reduce) {
+  .carbon-surface::before {
+    display: none;
+  }
+
+  .muse-arrow-trigger:hover svg.muse-arrow,
+  .home-metrics button:hover .home-metric-label svg,
+  .home-account-footer button:hover svg,
+  .module-empty button:hover svg,
+  .module-row:hover .schedule-day,
+  .home-avatar:hover,
+  .home-metrics button:active,
+  .module-page .module-add:hover svg,
+  .compose-header .compose-close:hover svg {
+    transform: none;
+  }
+
+  .home-popover > button,
+  .home-popover > p {
+    animation: none;
+  }
+
+  .compose-dialog,
+  .compose-dialog[open] {
+    transform: none;
+    transition: opacity 140ms linear, overlay 140ms allow-discrete, display 140ms allow-discrete;
+  }
+
+  @starting-style {
+    .compose-dialog[open] {
+      opacity: 0;
+      transform: none;
+    }
+  }
+
+  .compose-dialog::backdrop,
+  .compose-dialog[open]::backdrop {
+    backdrop-filter: none;
+    transition: opacity 140ms linear, overlay 140ms allow-discrete, display 140ms allow-discrete;
+  }
+
+  .module-page .task-toggle[data-state="checked"]::before,
+  .module-page .task-toggle[data-state="checked"] svg path,
+  .module-page .task-toggle[data-state="checked"] svg polyline,
+  .field-error-shake,
+  .module-notice-enter,
+  .module-row.is-just-created,
+  .loading-breathe {
+    animation: none;
+  }
+
+  .todo-title-text {
+    transition: color 120ms linear;
+  }
+}
