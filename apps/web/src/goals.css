@@ -1,0 +1,26 @@
+.goals-list { margin-top: var(--section-gap); }
+
+@container page (min-width: 52rem) {
+  .module-page.module-goals { padding-inline: 2rem; padding-top: 3rem; }
+}
+
+.goals-cards { display: grid; gap: 1rem; }
+.goals-card, .goals-fields { min-width: 0; }
+.module-goals .module-add, .module-goals .goals-fields .entry-input { min-height: 44px; }
+
+.goals-progress {
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: .75rem;
+  margin-block: .5rem;
+  font-size: .875rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.goals-progress progress { width: 100%; height: .5rem; accent-color: rgb(var(--primary)); }
+.goals-controls { display: flex; align-items: center; flex-wrap: wrap; gap: .125rem .25rem; }
+.goals-delete-note { color: rgb(var(--destructive)); font-size: .875rem; }
+.goals-milestones { margin-top: .75rem; }
+.goals-milestone { min-width: 0; padding-block: .75rem; }
+.goals-milestone .record-title { font-size: .9375rem; }

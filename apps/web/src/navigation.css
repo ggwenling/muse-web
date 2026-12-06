@@ -45,7 +45,7 @@
     0 10px 26px rgb(10 9 8 / 0.5);
   font-family: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif;
 }
-.muse-nav ul { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.muse-nav ul { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
 .muse-tab {
   position: relative;
   isolation: isolate;
@@ -95,7 +95,7 @@
     border-width: 0 1px 0 0;
     border-radius: 0;
   }
-  .muse-nav ul { width: 100%; margin-block: auto; grid-template-columns: 1fr; gap: .2rem; }
+  .muse-nav ul { width: 100%; margin-block: auto; grid-auto-flow: row; gap: .2rem; }
   .muse-tab { width: calc(100% - .25rem); min-height: 44px; }
 }
 

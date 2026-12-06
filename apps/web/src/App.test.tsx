@@ -110,6 +110,56 @@ test('opens the creation form from 添加订阅 and the list from 管理订阅',
   expect(screen.queryByRole('textbox', { name: '名称' })).toBeNull()
 })
 
+test('opens the ledger from primary navigation and restores its URL', async () => {
+  mockFetch(url => {
+    if (url === '/api/dashboard') return dashboard
+    if (url === '/api/ledger/latest-expense') return { entry: null }
+    if (url.startsWith('/api/ledger/months/')) {
+      return { entries: [], incomeCny: 0, expenseCny: 0, missingCurrencies: [] }
+    }
+    return []
+  })
+  const user = userEvent.setup()
+  render(<App />)
+  const ledgerTab = within(screen.getByRole('navigation')).getByRole('button', { name: '记账' })
+  await user.click(ledgerTab)
+  expect(await screen.findByRole('heading', { name: '记账', level: 1 })).toBeTruthy()
+  expect(ledgerTab.getAttribute('aria-current')).toBe('page')
+  expect(window.location.search).toBe('?tab=ledger')
+  expect(document.title).toBe('Muse Web · 记账')
+
+  window.history.replaceState(null, '', '/')
+  fireEvent(window, new PopStateEvent('popstate'))
+  expect(await screen.findByRole('heading', { name: '你好，文灵' })).toBeTruthy()
+  window.history.replaceState(null, '', '/?tab=ledger')
+  fireEvent(window, new PopStateEvent('popstate'))
+  expect(await screen.findByRole('heading', { name: '记账', level: 1 })).toBeTruthy()
+})
+
+test('opens targets from the primary navigation and follows browser history', async () => {
+  mockFetch(url => {
+    if (url === '/api/dashboard') return dashboard
+    if (url === '/api/ledger/latest-expense') return { entry: null }
+    return []
+  })
+  const user = userEvent.setup()
+  render(<App />)
+  const nav = screen.getByRole('navigation', { name: '主要导航' })
+  const goals = within(nav).getByRole('button', { name: '目标' })
+  await user.click(goals)
+  expect(await screen.findByRole('heading', { level: 1, name: '目标' })).toBeTruthy()
+  expect(goals.getAttribute('aria-current')).toBe('page')
+  expect(window.location.search).toBe('?tab=goals')
+  expect(document.title).toBe('Muse Web · 目标')
+
+  window.history.replaceState(null, '', '/')
+  fireEvent(window, new PopStateEvent('popstate'))
+  expect(await screen.findByRole('heading', { name: '你好，文灵' })).toBeTruthy()
+  window.history.replaceState(null, '', '/?tab=goals')
+  fireEvent(window, new PopStateEvent('popstate'))
+  expect(await screen.findByRole('heading', { level: 1, name: '目标' })).toBeTruthy()
+})
+
 test.each([
   ['添加待办', '待办', '待办内容'],
   ['添加提醒', '日程', '提醒内容'],
@@ -149,4 +199,27 @@ test('syncs active tab with URL query, document title, and keyboard arrow naviga
   expect(await screen.findByRole('heading', { level: 1, name: '日程' })).toBeTruthy()
   expect(window.location.search).toBe('?tab=schedule')
   expect(document.title).toBe('Muse Web · 日程')
+})
+
+test('blocks Alt+1..6 tab shortcuts while a modal dialog is open', async () => {
+  mockFetch(url => {
+    if (url === '/api/dashboard') return dashboard
+    if (url === '/api/subscriptions/monthly-total') return { totalCNY: 0, byCategory: {}, rateDate: '2026-12-06' }
+    return []
+  })
+
+  window.history.replaceState(null, '', '/?tab=todos')
+  const user = userEvent.setup()
+  render(<App />)
+
+  await user.click(await screen.findByRole('button', { name: '+ 添加待办' }))
+  const dialog = await screen.findByRole('dialog', { name: '添加待办' })
+  fireEvent.keyDown(window, { key: '1', altKey: true })
+  expect(screen.getByRole('dialog', { name: '添加待办' })).toBe(dialog)
+  expect(window.location.search).toBe('?tab=todos')
+
+  fireEvent(dialog, new Event('cancel', { cancelable: true }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  fireEvent.keyDown(window, { key: '1', altKey: true })
+  expect(await screen.findByRole('heading', { level: 1, name: '你好，文灵' })).toBeTruthy()
 })

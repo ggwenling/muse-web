@@ -348,7 +348,7 @@
   scroll-margin-block: 1rem calc(6rem + env(safe-area-inset-bottom));
 }
 .subscription-options [role="option"] { min-height: 2.75rem; }
-.subscription-options[data-state] { animation: none; }
+body .subscription-options[data-state] { animation: none; }
 @media (max-width: 48rem) {
   .muse-shell .module-page .module-add {
     min-height: max(44px, var(--shortcut-height));
@@ -438,7 +438,7 @@
   .module-page:is(.module-todos, .module-schedule) .module-empty-icon { grid-area: icon; }
   .module-page:is(.module-todos, .module-schedule) .module-empty p { grid-area: title; margin-top: 0; }
   .module-page:is(.module-todos, .module-schedule) .module-empty button { grid-area: action; justify-content: start; }
-  .module-page.module-todos .entry-panel { padding-block: 14px; }
+  .module-page.module-todos .entry-panel:not(.compose-form) { padding-block: 14px; }
 }
 
 @media (orientation: landscape) and (max-height: 32rem) and (pointer: coarse) {
@@ -494,6 +494,7 @@
 .module-page .compose-form {
   margin: 0;
   border: 0;
+  border-radius: 0;
   padding: clamp(1rem, 4vw, 1.5rem);
 }
 

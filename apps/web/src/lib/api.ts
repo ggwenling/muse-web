@@ -15,7 +15,7 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
+export async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(path, {
     ...init,
     headers: { 'Content-Type': 'application/json', ...(init?.headers ?? {}) },
@@ -34,6 +34,10 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 
 export function isAbortError(cause: unknown): boolean {
   return cause instanceof DOMException && cause.name === 'AbortError'
+}
+
+export function getBrowserAccount(signal: AbortSignal): Promise<{ email: string } | null> {
+  return request<{ email: string } | null>('/auth/session', { signal })
 }
 
 export type SubscriptionInput = Omit<Subscription, 'id'>

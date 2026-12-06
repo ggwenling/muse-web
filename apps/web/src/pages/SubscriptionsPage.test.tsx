@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, test, vi } from 'vitest'
 import type { Subscription } from '@muse/shared'
@@ -189,4 +189,58 @@ test('returns keyboard focus to the same edit button after cancelling', async ()
   expect(document.activeElement).toBe(screen.getByLabelText('名称'))
   await user.click(screen.getByRole('button', { name: '取消' }))
   expect(document.activeElement).toBe(opener)
+})
+
+test('does not cancel the subscription form when Escape closes a Select menu or IME composition', async () => {
+  mockFetch(url => url.endsWith('monthly-total')
+    ? { totalCNY: 0, byCategory: {}, rateDate: '2026-12-05' }
+    : subscriptions)
+  const user = userEvent.setup()
+  render(<SubscriptionsPage />)
+
+  await user.click(await screen.findByRole('button', { name: '+ 添加订阅' }))
+  const nameInput = screen.getByLabelText('名称') as HTMLInputElement
+  await user.type(nameInput, 'Notion')
+
+  // Escape during CJK IME composition must not cancel the form.
+  fireEvent.keyDown(nameInput, { key: 'Escape', isComposing: true })
+  expect(screen.getByLabelText('名称')).toBeTruthy()
+  expect(nameInput.value).toBe('Notion')
+
+  // Escape while a Radix Select menu is open closes the menu without discarding the form.
+  const categoryTrigger = screen.getByRole('combobox', { name: '分类' })
+  const originalScrollIntoView = Element.prototype.scrollIntoView
+  Element.prototype.scrollIntoView = vi.fn()
+  try {
+    categoryTrigger.focus()
+    await user.keyboard('{ArrowDown}')
+    expect(await screen.findByRole('listbox')).toBeTruthy()
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('listbox')).toBeNull())
+    expect((screen.getByLabelText('名称') as HTMLInputElement).value).toBe('Notion')
+
+    // Plain Escape with no open Select or IME cancels the form cleanly.
+    await user.keyboard('{Escape}')
+    expect(screen.queryByLabelText('名称')).toBeNull()
+  } finally {
+    Element.prototype.scrollIntoView = originalScrollIntoView
+  }
+})
+
+test('ignores the N shortcut while loading or showing an error', async () => {
+  let fail = true
+  mockFetch(url => {
+    if (fail) throw new Error('offline')
+    if (url.endsWith('monthly-total')) return { totalCNY: 0, byCategory: {}, rateDate: '2026-12-05' }
+    return []
+  })
+  const user = userEvent.setup()
+  render(<SubscriptionsPage />)
+
+  expect(await screen.findByRole('alert')).toBeTruthy()
+  await user.keyboard('n')
+  fail = false
+  await user.click(screen.getByRole('button', { name: '重试' }))
+  expect(await screen.findByText('暂无订阅')).toBeTruthy()
+  expect(screen.queryByLabelText('名称')).toBeNull()
 })

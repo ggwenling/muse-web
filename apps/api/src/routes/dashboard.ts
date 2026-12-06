@@ -1,17 +1,16 @@
 import type { Subscription } from '@muse/shared'
-import { Router } from 'express'
+import type { ApiRouter } from './api-router.js'
 import { addDays, todayInHongKong } from '../dates.js'
 import type { Store } from '../db.js'
 import type { MonthlyTotal } from '../services/monthly-total.js'
 import { compareTodos } from './todos.js'
 
-export function createDashboardRouter(
+export function registerDashboardRoutes(
+  router: ApiRouter,
   store: Store,
   monthlyTotal: (subscriptions: Subscription[]) => Promise<MonthlyTotal>,
   now: () => Date,
-): Router {
-  const router = Router()
-
+) {
   router.get('/', async (_request, response) => {
     const today = todayInHongKong(now())
     const lastDay = addDays(today, 7)
@@ -45,6 +44,4 @@ export function createDashboardRouter(
       monthlyTotalComplete: spending.rateDate !== '',
     })
   })
-
-  return router
 }

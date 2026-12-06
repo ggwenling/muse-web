@@ -6,13 +6,14 @@ import { Button } from '@/components/ui/button'
 import { EASE_OUT_EXPO, useSafeReducedMotion } from '@/lib/motion'
 
 interface ModulePageProps {
-  kind: 'subscriptions' | 'todos' | 'schedule'
+  kind: 'subscriptions' | 'todos' | 'schedule' | 'ledger' | 'goals'
   title: string
   summary?: ReactNode
   action?: ReactNode
   loading: boolean
   error: string
   notice: string
+  onNoticeDismiss?: () => void
   onRetry: () => void
   children: ReactNode
 }
@@ -68,20 +69,33 @@ function ModuleSkeleton({ kind }: { kind: ModulePageProps['kind'] }) {
   )
 }
 
-export function ModulePage({ kind, title, summary, action, loading, error, notice, onRetry, children }: ModulePageProps) {
+export function ModulePage({ kind, title, summary, action, loading, error, notice, onNoticeDismiss, onRetry, children }: ModulePageProps) {
   const reduced = useSafeReducedMotion()
   const [visibleNotice, setVisibleNotice] = useState(notice)
+  const [noticeSeq, setNoticeSeq] = useState(0)
   const [noticePaused, setNoticePaused] = useState(false)
 
   useEffect(() => {
     setVisibleNotice(notice)
+    setNoticePaused(false)
+    if (notice) setNoticeSeq(seq => seq + 1)
   }, [notice])
 
   useEffect(() => {
+    if (loading || error || !visibleNotice) {
+      setNoticePaused(false)
+    }
+  }, [loading, error, visibleNotice])
+
+  useEffect(() => {
     if (!visibleNotice || noticePaused) return
-    const timer = window.setTimeout(() => setVisibleNotice(''), 6000)
+    const timer = window.setTimeout(() => {
+      setVisibleNotice('')
+      setNoticePaused(false)
+      onNoticeDismiss?.()
+    }, 6000)
     return () => window.clearTimeout(timer)
-  }, [visibleNotice, noticePaused])
+  }, [visibleNotice, noticePaused, onNoticeDismiss])
 
   return (
     <div className={`module-page module-${kind}`}>
@@ -110,10 +124,10 @@ export function ModulePage({ kind, title, summary, action, loading, error, notic
             role="status"
             aria-live="polite"
             className="module-notice"
-            onMouseEnter={() => setNoticePaused(true)}
+            onMouseEnter={() => { if (visibleNotice) setNoticePaused(true) }}
             onMouseLeave={() => setNoticePaused(false)}
           >
-            {visibleNotice ? <span key={visibleNotice} className="module-notice-enter inline-block">{visibleNotice}</span> : null}
+            {visibleNotice ? <span key={noticeSeq} className="module-notice-enter inline-block">{visibleNotice}</span> : null}
           </p>
           {children}
         </>

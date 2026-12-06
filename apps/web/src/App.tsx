@@ -1,18 +1,24 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentType, type KeyboardEvent } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentType, type KeyboardEvent } from 'react'
 import { LayoutGroup, motion } from 'motion/react'
 import {
   CalendarIcon,
   CheckSquareIcon,
   HomeIcon,
   LayersIcon,
+  TargetIcon,
+  WalletIcon,
 } from '@/components/icons'
 import { SPRING_CONTROL, SPRING_PILL, useSafeReducedMotion, VIEW_TRANSITION } from '@/lib/motion'
 import { HomePage, type HomeNavigateTarget } from '@/pages/HomePage'
+import LedgerPage from '@/pages/LedgerPage'
 import { SchedulePage } from '@/pages/SchedulePage'
 import { SubscriptionsPage } from '@/pages/SubscriptionsPage'
 import { TodosPage } from '@/pages/TodosPage'
 
-type PageId = 'home' | 'subscriptions' | 'todos' | 'schedule'
+const GoalsPage = lazy(() => import('@/pages/GoalsPage'))
+
+type PageId = 'home' | 'subscriptions' | 'todos' | 'schedule' | 'ledger' | 'goals'
+type View = PageId | HomeNavigateTarget
 
 type IconComponent = ComponentType<{ width?: number; height?: number; className?: string }>
 
@@ -21,6 +27,8 @@ const pages: { id: PageId; name: string; Icon: IconComponent }[] = [
   { id: 'subscriptions', name: '订阅', Icon: LayersIcon },
   { id: 'todos', name: '待办', Icon: CheckSquareIcon },
   { id: 'schedule', name: '日程', Icon: CalendarIcon },
+  { id: 'ledger', name: '记账', Icon: WalletIcon },
+  { id: 'goals', name: '目标', Icon: TargetIcon },
 ]
 
 const pageOrder: Record<PageId, number> = {
@@ -28,6 +36,8 @@ const pageOrder: Record<PageId, number> = {
   subscriptions: 1,
   todos: 2,
   schedule: 3,
+  ledger: 4,
+  goals: 5,
 }
 
 const pageTitles: Record<PageId, string> = {
@@ -35,12 +45,14 @@ const pageTitles: Record<PageId, string> = {
   subscriptions: 'Muse Web · 订阅',
   todos: 'Muse Web · 待办',
   schedule: 'Muse Web · 日程',
+  ledger: 'Muse Web · 记账',
+  goals: 'Muse Web · 目标',
 }
 
 function readPageFromUrl(): PageId {
   if (typeof window === 'undefined') return 'home'
   const tab = new URLSearchParams(window.location.search).get('tab')
-  return tab === 'subscriptions' || tab === 'todos' || tab === 'schedule' ? tab : 'home'
+  return pages.find(page => page.id === tab)?.id ?? 'home'
 }
 
 function writePageToUrl(page: PageId) {
@@ -57,7 +69,7 @@ function writePageToUrl(page: PageId) {
   }
 }
 
-function viewToPage(view: 'home' | HomeNavigateTarget): PageId {
+function viewToPage(view: View): PageId {
   return view === 'add-subscription' ? 'subscriptions'
     : view === 'add-todo' ? 'todos'
     : view === 'add-reminder' ? 'schedule'
@@ -65,7 +77,7 @@ function viewToPage(view: 'home' | HomeNavigateTarget): PageId {
 }
 
 export default function App() {
-  const [view, setView] = useState<'home' | HomeNavigateTarget>(() => readPageFromUrl())
+  const [view, setView] = useState<View>(() => readPageFromUrl())
   const page: PageId = viewToPage(view)
 
   const reduced = useSafeReducedMotion()
@@ -80,7 +92,7 @@ export default function App() {
     hasNavigated.current = true
   }
 
-  const navigate = useCallback((next: 'home' | HomeNavigateTarget) => {
+  const navigate = useCallback((next: View) => {
     setView(next)
     writePageToUrl(viewToPage(next))
   }, [])
@@ -96,6 +108,7 @@ export default function App() {
   useEffect(() => {
     function onKeyDown(event: globalThis.KeyboardEvent) {
       if (event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
+        if (event.defaultPrevented || document.querySelector('dialog[open]')) return
         const index = Number(event.key) - 1
         if (index >= 0 && index < pages.length) {
           event.preventDefault()
@@ -157,8 +170,14 @@ export default function App() {
             <SubscriptionsPage initialCreate={view === 'add-subscription'} />
           ) : page === 'todos' ? (
             <TodosPage initialCreate={view === 'add-todo'} />
-          ) : (
+          ) : page === 'schedule' ? (
             <SchedulePage initialCreate={view === 'add-reminder'} />
+          ) : page === 'ledger' ? (
+            <LedgerPage />
+          ) : (
+            <Suspense fallback={<p className="p-4" role="status">加载目标中…</p>}>
+              <GoalsPage />
+            </Suspense>
           )}
         </motion.div>
       </main>

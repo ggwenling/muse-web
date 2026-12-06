@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, test, vi } from 'vitest'
 import type { Todo } from '@muse/shared'
@@ -232,4 +232,57 @@ test('keeps a failed deletion in place until a retry succeeds', async () => {
   expect(screen.getByText('买火车票')).toBeTruthy()
   await user.click(screen.getByRole('button', { name: '确认删除' }))
   await waitFor(() => expect(screen.queryByText('买火车票')).toBeNull())
+})
+
+test('ignores N shortcut during load errors and re-announces repeated notices after auto-dismiss', async () => {
+  let fail = true
+  let nextId = 10
+  let list: Todo[] = []
+  mockFetch((url, init) => {
+    if (fail) throw new Error('offline')
+    if (url === '/api/todos' && init?.method === 'POST') {
+      const created: Todo = { id: `new-${++nextId}`, title: '交水电费', priority: '中', dueDate: null, done: false }
+      list = [...list, created]
+      return created
+    }
+    return list
+  })
+
+  const user = userEvent.setup()
+  render(<TodosPage />)
+
+  expect(await screen.findByRole('alert')).toBeTruthy()
+  await user.keyboard('n')
+  fail = false
+  await user.click(screen.getByRole('button', { name: '重试' }))
+  expect(await screen.findByText('暂无待办')).toBeTruthy()
+  expect(screen.queryByRole('dialog')).toBeNull()
+
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  try {
+    async function submitTodo(title: string) {
+      fireEvent.click(screen.getByRole('button', { name: '+ 添加待办' }))
+      fireEvent.change(screen.getByLabelText('待办内容'), { target: { value: title } })
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: '添加' }))
+        await Promise.resolve()
+      })
+    }
+
+    await submitTodo('交水电费')
+    expect(screen.getByText('已添加待办：交水电费')).toBeTruthy()
+
+    const noticeNode = screen.getByText('已添加待办：交水电费').closest('p')!
+    fireEvent.mouseEnter(noticeNode)
+    act(() => { vi.advanceTimersByTime(6500) })
+    expect(screen.getByText('已添加待办：交水电费')).toBeTruthy()
+    fireEvent.mouseLeave(noticeNode)
+    act(() => { vi.advanceTimersByTime(6500) })
+    expect(screen.queryByText('已添加待办：交水电费')).toBeNull()
+
+    await submitTodo('交水电费')
+    expect(screen.getByText('已添加待办：交水电费')).toBeTruthy()
+  } finally {
+    vi.useRealTimers()
+  }
 })

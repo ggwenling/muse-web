@@ -1,5 +1,4 @@
-import { randomUUID } from 'node:crypto'
-import { Router } from 'express'
+import type { ApiRouter } from './api-router.js'
 import type { Store } from '../db.js'
 import { isDateOnly } from '../dates.js'
 import { HttpError } from '../http-error.js'
@@ -7,9 +6,7 @@ import { HttpError } from '../http-error.js'
 const earliestDate = Date.parse('0001-01-01')
 const dayInMilliseconds = 86_400_000
 
-export function createRemindersRouter(store: Store): Router {
-  const router = Router()
-
+export function registerRemindersRoutes(router: ApiRouter, store: Store) {
   router.get('/', async (_request, response) => {
     const reminders = await store.listReminders()
     response.json(reminders.sort((left, right) => left.date.localeCompare(right.date)))
@@ -37,7 +34,7 @@ export function createRemindersRouter(store: Store): Router {
     }
 
     const reminder = await store.createManualReminder({
-      id: randomUUID(),
+      id: crypto.randomUUID(),
       title: title.trim(),
       date,
       daysBefore,
@@ -54,6 +51,4 @@ export function createRemindersRouter(store: Store): Router {
     }
     response.status(204).end()
   })
-
-  return router
 }

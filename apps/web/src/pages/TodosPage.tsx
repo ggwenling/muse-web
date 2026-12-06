@@ -179,7 +179,7 @@ export function TodosPage({ initialCreate = false }: { initialCreate?: boolean }
 
   useEffect(() => {
     function onKeyDown(event: globalThis.KeyboardEvent) {
-      if (composeOpen || event.metaKey || event.ctrlKey || event.altKey) return
+      if (loading || error || composeOpen || event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || event.isComposing || document.querySelector('dialog[open]')) return
       if (event.key !== 'n' && event.key !== 'N') return
       const target = event.target as HTMLElement | null
       if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)) return
@@ -188,7 +188,7 @@ export function TodosPage({ initialCreate = false }: { initialCreate?: boolean }
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [composeOpen])
+  }, [loading, error, composeOpen])
 
   useEffect(() => {
     if (!justCreatedId) return
@@ -264,7 +264,7 @@ export function TodosPage({ initialCreate = false }: { initialCreate?: boolean }
   )
 
   return (
-    <ModulePage kind="todos" title="待办" loading={loading} error={error} notice={notice} onRetry={() => void load()}
+    <ModulePage kind="todos" title="待办" loading={loading} error={error} notice={notice} onNoticeDismiss={() => setNotice('')} onRetry={() => void load()}
       action={<Button ref={addButton} type="button" aria-label="+ 添加待办" aria-haspopup="dialog" className="module-add" onClick={openCompose}><PlusIcon />添加待办</Button>}
       summary={`${openCount ? `${openCount} 项未完成` : '没有未完成的待办'}，已完成 ${todos.length - openCount} 项`}>
       <div className="module-layout module-list-layout">

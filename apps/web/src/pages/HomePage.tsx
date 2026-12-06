@@ -1,14 +1,15 @@
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { AlertCircle, ArrowUpRight, ChevronDown, CircleCheck, Clock } from 'lucide-react'
 import { AnimatePresence, LayoutGroup, motion } from 'motion/react'
-import type { ReminderEvent, Subscription, Todo } from '@muse/shared'
+import type { LedgerEntry, ReminderEvent, Subscription, Todo } from '@muse/shared'
 import { PlusIcon, WalletIcon } from '@/components/icons'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import {
-  ApiError, getDashboard, isAbortError, listReminders, listSubscriptions, listTodos, type DashboardData,
+  ApiError, getBrowserAccount, getDashboard, isAbortError, listReminders, listSubscriptions, listTodos, type DashboardData,
 } from '@/lib/api'
-import { formatDateShort, formatMoney } from '@/lib/format'
+import { formatDateShort, formatLedgerAmount, formatMoney } from '@/lib/format'
+import { getLatestLedgerExpense } from '@/lib/ledger-api'
 import {
   EASE_EXIT,
   EASE_OUT_EXPO,
@@ -19,7 +20,7 @@ import {
   useSafeReducedMotion,
 } from '@/lib/motion'
 
-export type HomeNavigateTarget = 'subscriptions' | 'todos' | 'schedule' | 'add-subscription' | 'add-todo' | 'add-reminder'
+export type HomeNavigateTarget = 'subscriptions' | 'todos' | 'schedule' | 'ledger' | 'add-subscription' | 'add-todo' | 'add-reminder'
 
 const timeZone = 'Asia/Hong_Kong'
 const dateFormat = new Intl.DateTimeFormat('zh-CN', {
@@ -32,13 +33,15 @@ function dateAfter(date: string, days: number) {
 
 const popoverOrigin: Record<string, { origin: string; offsetY: number }> = {
   'home-date': { origin: 'top left', offsetY: -6 },
+  'home-account-menu': { origin: 'top right', offsetY: -6 },
   'home-month': { origin: 'top right', offsetY: -6 },
   'home-new': { origin: 'bottom right', offsetY: 8 },
 }
 
-function HomeDisclosure({ className, label, children }: {
+function HomeDisclosure({ className, label, buttonLabel, children }: {
   className: string
   label: ReactNode
+  buttonLabel?: string
   children: ReactNode
 }) {
   const id = useId()
@@ -74,12 +77,12 @@ function HomeDisclosure({ className, label, children }: {
         const current = items.indexOf(document.activeElement as HTMLButtonElement)
         if (event.key === 'Home') items[0].focus()
         else if (event.key === 'End') items[items.length - 1].focus()
-        else if (event.key === 'ArrowDown') items[(current + 1) % items.length].focus()
-        else items[(current - 1 + items.length) % items.length].focus()
+        else if (event.key === 'ArrowDown') items[current === -1 ? 0 : (current + 1) % items.length].focus()
+        else items[current === -1 ? items.length - 1 : (current - 1 + items.length) % items.length].focus()
       }
     }}>
       <button ref={trigger} type="button" className="home-disclosure-trigger" aria-expanded={open}
-        aria-controls={id} onClick={() => setOpen(!open)}>{label}</button>
+        aria-label={buttonLabel} aria-controls={open ? id : undefined} onClick={() => setOpen(!open)}>{label}</button>
       <AnimatePresence>
         {open && (
           <motion.div
@@ -98,7 +101,7 @@ function HomeDisclosure({ className, label, children }: {
                 : { opacity: 1, y: 0, scale: 1, filter: 'blur(0px)' }
             }
             exit={
-              reduced
+              className === 'home-account-menu' ? undefined : reduced
                 ? { opacity: 0, transition: { duration: 0.1 } }
                 : { opacity: 0, y: placement.offsetY * 0.6, scale: 0.96, filter: 'blur(2px)', transition: { duration: 0.13, ease: EASE_EXIT } }
             }
@@ -123,6 +126,8 @@ export function HomePage({ onNavigate }: { onNavigate: (target: HomeNavigateTarg
   const [data, setData] = useState<HomeData | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [accountEmail, setAccountEmail] = useState('')
+  const [latestExpense, setLatestExpense] = useState<LedgerEntry | null>(null)
   const [period, setPeriod] = useState<'today' | 'week'>('today')
   const periodChanged = useRef(false)
   const reduced = useSafeReducedMotion()
@@ -162,6 +167,24 @@ export function HomePage({ onNavigate }: { onNavigate: (target: HomeNavigateTarg
       controllerRef.current?.abort()
     }
   }, [load])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    void getBrowserAccount(controller.signal).then(account => {
+      if (!controller.signal.aborted) setAccountEmail(account?.email ?? '')
+    }, () => {
+      // Local Express can serve the dashboard without a Sites browser session.
+    })
+    return () => controller.abort()
+  }, [])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    void getLatestLedgerExpense(controller.signal).then(entry => {
+      if (!controller.signal.aborted) setLatestExpense(entry)
+    }, () => {})
+    return () => controller.abort()
+  }, [])
 
   const parts = Object.fromEntries(dateFormat.formatToParts(new Date()).map(part => [part.type, part.value]))
   const today = `${parts.year}-${parts.month}-${parts.day}`
@@ -216,7 +239,16 @@ export function HomePage({ onNavigate }: { onNavigate: (target: HomeNavigateTarg
 
         <div className="home-greeting">
           <h1>你好，文灵</h1>
-          <span className="home-avatar" role="img" aria-label="张文灵">文</span>
+          {accountEmail ? (
+            <HomeDisclosure className="home-account-menu" buttonLabel="账号" label={<span className="home-avatar" aria-hidden="true">文</span>}>
+              <p className="home-account-email">{accountEmail}</p>
+              <form action="/auth/logout" method="post">
+                <button type="submit">退出登录</button>
+              </form>
+            </HomeDisclosure>
+          ) : (
+            <span className="home-avatar" role="img" aria-label="张文灵">文</span>
+          )}
         </div>
 
         <p className={`home-status ${loading ? 'loading-breathe' : ''} ${error ? 'text-destructive' : ''}`} role="status">
@@ -236,10 +268,19 @@ export function HomePage({ onNavigate }: { onNavigate: (target: HomeNavigateTarg
             {statusText}
           </motion.span>
         </p>
+        {latestExpense && (
+          <button type="button" className="home-latest-expense" onClick={() => onNavigate('ledger')}>
+            <span>最近一笔支出</span>
+            <strong>{formatLedgerAmount(latestExpense.amount, latestExpense.currency)}</strong>
+            <time dateTime={latestExpense.date}>{formatDateShort(latestExpense.date)}</time>
+            <ArrowUpRight aria-hidden="true" />
+          </button>
+        )}
       </header>
 
       {error ? (
         <motion.div
+          className="home-error"
           initial={reduced ? { opacity: 0 } : { opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.24, ease: EASE_OUT_EXPO }}

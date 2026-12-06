@@ -85,7 +85,7 @@ export function SchedulePage({ initialCreate = false }: { initialCreate?: boolea
 
   useEffect(() => {
     function onKeyDown(event: globalThis.KeyboardEvent) {
-      if (composeOpen || event.metaKey || event.ctrlKey || event.altKey) return
+      if (loading || error || composeOpen || event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || event.isComposing || document.querySelector('dialog[open]')) return
       if (event.key !== 'n' && event.key !== 'N') return
       const target = event.target as HTMLElement | null
       if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)) return
@@ -94,7 +94,7 @@ export function SchedulePage({ initialCreate = false }: { initialCreate?: boolea
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [composeOpen])
+  }, [loading, error, composeOpen])
 
   useEffect(() => {
     if (!justCreatedId) return
@@ -175,7 +175,7 @@ export function SchedulePage({ initialCreate = false }: { initialCreate?: boolea
   const preview = daysBefore.trim() ? reminderDay(date, Number(daysBefore)) : ''
 
   return (
-    <ModulePage kind="schedule" title="日程" loading={loading} error={error} notice={notice} onRetry={() => void load()}
+    <ModulePage kind="schedule" title="日程" loading={loading} error={error} notice={notice} onNoticeDismiss={() => setNotice('')} onRetry={() => void load()}
       action={<Button ref={addButton} type="button" aria-label="+ 添加提醒" aria-haspopup="dialog" className="module-add" onClick={openCompose}><PlusIcon />添加提醒</Button>}
       summary="订阅续费前 3 天自动提醒。">
       <div className="module-layout module-list-layout">

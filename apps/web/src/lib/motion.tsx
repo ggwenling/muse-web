@@ -120,6 +120,24 @@ export function useCarbonSheen<T extends HTMLElement>() {
   }
 }
 
+const rollingVariants = {
+  enter: (dir: 1 | -1) => ({
+    y: dir > 0 ? '62%' : '-62%',
+    opacity: 0,
+    filter: 'blur(2px)',
+  }),
+  center: {
+    y: '0%',
+    opacity: 1,
+    filter: 'blur(0px)',
+  },
+  exit: (dir: 1 | -1) => ({
+    y: dir > 0 ? '-62%' : '62%',
+    opacity: 0,
+    filter: 'blur(2px)',
+  }),
+}
+
 /**
  * Mechanical odometer-style vertical digit roll for live numeric readouts.
  * Renders only active characters in the DOM so textContent stays exact and accessible.
@@ -168,13 +186,15 @@ export function RollingDigits({
         }
         return (
           <span key={`slot-${slot}`} className="rolling-slot">
-            <AnimatePresence mode="popLayout" initial={false}>
+            <AnimatePresence mode="popLayout" initial={false} custom={dir}>
               <motion.span
                 key={char}
+                custom={dir}
                 className="rolling-char"
-                initial={{ y: dir > 0 ? '62%' : '-62%', opacity: 0, filter: 'blur(2px)' }}
-                animate={{ y: '0%', opacity: 1, filter: 'blur(0px)' }}
-                exit={{ y: dir > 0 ? '-62%' : '62%', opacity: 0, filter: 'blur(2px)' }}
+                variants={rollingVariants}
+                initial="enter"
+                animate="center"
+                exit="exit"
                 transition={{ duration: 0.24, ease: EASE_OUT_EXPO }}
               >
                 {char}

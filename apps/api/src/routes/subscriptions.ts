@@ -1,5 +1,4 @@
-import { randomUUID } from 'node:crypto'
-import { Router } from 'express'
+import type { ApiRouter } from './api-router.js'
 import type { Subscription } from '@muse/shared'
 import { isSupportedCurrency, normalizeCurrencyCode } from '../currencies.js'
 import type { Store } from '../db.js'
@@ -76,9 +75,7 @@ function subscriptionId(value: string): string {
   return value.toLowerCase()
 }
 
-export function createSubscriptionsRouter(store: Store, monthlyTotal: () => Promise<MonthlyTotal>) {
-  const router = Router()
-
+export function registerSubscriptionsRoutes(router: ApiRouter, store: Store, monthlyTotal: () => Promise<MonthlyTotal>) {
   router.get('/', async (_request, response) => {
     response.json(await store.listSubscriptions())
   })
@@ -94,7 +91,7 @@ export function createSubscriptionsRouter(store: Store, monthlyTotal: () => Prom
   })
 
   router.post('/', async (request, response) => {
-    const subscription = { id: randomUUID(), ...parseSubscription(request.body, true) }
+    const subscription = { id: crypto.randomUUID(), ...parseSubscription(request.body, true) }
     response.status(201).json(await store.createSubscription(subscription))
   })
 
@@ -111,6 +108,4 @@ export function createSubscriptionsRouter(store: Store, monthlyTotal: () => Prom
     }
     response.sendStatus(204)
   })
-
-  return router
 }

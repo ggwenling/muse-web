@@ -7,13 +7,19 @@ interface ComposeDialogProps {
   title: string
   submitting: boolean
   noValidate?: boolean
+  submitLabel?: string
+  submittingLabel?: string
+  closeLabel?: string
   fallbackFocus: RefObject<HTMLButtonElement | null>
   onDismiss: () => void
   onSubmit: FormEventHandler<HTMLFormElement>
   children: ReactNode
 }
 
-export function ComposeDialog({ open, title, submitting, noValidate, fallbackFocus, onDismiss, onSubmit, children }: ComposeDialogProps) {
+export function ComposeDialog({
+  open, title, submitting, noValidate, submitLabel = '添加', submittingLabel = '添加中…',
+  closeLabel = '取消添加', fallbackFocus, onDismiss, onSubmit, children,
+}: ComposeDialogProps) {
   const dialog = useRef<HTMLDialogElement>(null)
   const heading = useRef<HTMLHeadingElement>(null)
   const backdropPress = useRef(false)
@@ -90,11 +96,11 @@ export function ComposeDialog({ open, title, submitting, noValidate, fallbackFoc
           <header className="compose-header">
             <h2 id={titleId} ref={heading} tabIndex={-1}>{title}</h2>
             <Button type="button" variant="ghost" size="icon" className="compose-close"
-              disabled={submitting} onClick={onDismiss} aria-label="取消添加"><X aria-hidden="true" /></Button>
+              disabled={submitting} onClick={onDismiss} aria-label={closeLabel}><X aria-hidden="true" /></Button>
           </header>
           {children}
           <Button type="submit" disabled={submitting} className="entry-submit">
-            {submitting ? '添加中…' : '添加'}
+            {submitting ? submittingLabel : submitLabel}
           </Button>
         </form>
       )}

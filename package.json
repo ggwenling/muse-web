@@ -11,6 +11,10 @@
   },
   "scripts": {
     "test": "npm test --workspaces --if-present",
-    "build": "npm run build --workspaces --if-present"
+    "build": "npm run build --workspaces --if-present",
+    "build:sites": "tsc --project sites/tsconfig.json && npm run build --workspace @muse/web && node sites/build.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
   }
 }

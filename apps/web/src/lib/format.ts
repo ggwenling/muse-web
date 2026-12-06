@@ -13,6 +13,12 @@ export function formatMoney(amount: number, currency: string): string {
   return `${symbol}${amount.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 }
 
+const ledgerAmount = new Intl.NumberFormat('zh-CN', { maximumSignificantDigits: 21 })
+
+export function formatLedgerAmount(amount: number, currency: string): string {
+  return `${currency} ${ledgerAmount.format(amount)}`
+}
+
 const hkDateParts = new Intl.DateTimeFormat('en-CA', {
   timeZone: 'Asia/Hong_Kong',
   year: 'numeric',
