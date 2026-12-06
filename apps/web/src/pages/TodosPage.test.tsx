@@ -1,8 +1,9 @@
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, test, vi } from 'vitest'
 import type { Todo } from '@muse/shared'
 import { TodosPage } from './TodosPage'
+import '@/test/dialog'
 
 const todos: Todo[] = [
   {
@@ -110,7 +111,9 @@ test('creates a todo and shows it in the list', async () => {
     expect(screen.getByText('复习数据库原理')).toBeTruthy()
   })
 
-  await user.type(screen.getByLabelText('待办内容'), '准备蓝桥杯')
+  await user.click(screen.getByRole('button', { name: '+ 添加待办' }))
+  const dialog = screen.getByRole('dialog', { name: '添加待办' })
+  await user.type(within(dialog).getByLabelText('待办内容'), '准备蓝桥杯')
   await user.click(screen.getByRole('button', { name: '高' }))
   await user.click(screen.getByRole('button', { name: '添加' }))
 
@@ -119,6 +122,29 @@ test('creates a todo and shows it in the list', async () => {
   })
   expect(screen.getByText(/已添加待办：准备蓝桥杯/)).toBeTruthy()
   expect(document.activeElement).toBe(screen.getByRole('checkbox', { name: '标记「准备蓝桥杯」为已完成' }))
+  expect(screen.queryByRole('dialog')).toBeNull()
+})
+
+test('keeps a failed save visible after native close and allows reopening after dismissal', async () => {
+  let finishSave!: (response: Response) => void
+  const pending = new Promise<Response>(resolve => { finishSave = resolve })
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async (_input, init) =>
+    init?.method === 'POST' ? pending : Response.json([]))
+  const user = userEvent.setup()
+  render(<TodosPage />)
+  const add = await screen.findByRole('button', { name: '+ 添加待办' })
+  await user.click(add)
+  const dialog = screen.getByRole<HTMLDialogElement>('dialog')
+  await user.type(within(dialog).getByLabelText('待办内容'), '保存草稿')
+  await user.click(within(dialog).getByRole('button', { name: '添加' }))
+  dialog.close()
+  fireEvent(dialog, new Event('close'))
+  finishSave(Response.json({ error: '保存失败' }, { status: 503 }))
+  expect(await within(screen.getByRole('dialog')).findByRole('alert')).toHaveProperty('textContent', '保存失败')
+  dialog.close()
+  fireEvent(dialog, new Event('close'))
+  await user.click(add)
+  expect(within(screen.getByRole('dialog')).getByLabelText('待办内容')).toHaveProperty('value', '保存草稿')
 })
 
 test('toggles a todo to done when its title is clicked', async () => {

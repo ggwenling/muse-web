@@ -32,14 +32,18 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return body as T
 }
 
-export type SubscriptionInput = Omit<Subscription, 'id'>
-
-export function listSubscriptions(): Promise<Subscription[]> {
-  return request<Subscription[]>('/api/subscriptions')
+export function isAbortError(cause: unknown): boolean {
+  return cause instanceof DOMException && cause.name === 'AbortError'
 }
 
-export function getMonthlyTotal(): Promise<MonthlyTotal> {
-  return request<MonthlyTotal>('/api/subscriptions/monthly-total')
+export type SubscriptionInput = Omit<Subscription, 'id'>
+
+export function listSubscriptions(signal?: AbortSignal): Promise<Subscription[]> {
+  return request<Subscription[]>('/api/subscriptions', signal ? { signal } : undefined)
+}
+
+export function getMonthlyTotal(signal?: AbortSignal): Promise<MonthlyTotal> {
+  return request<MonthlyTotal>('/api/subscriptions/monthly-total', signal ? { signal } : undefined)
 }
 
 export function createSubscription(input: SubscriptionInput): Promise<Subscription> {
@@ -62,8 +66,8 @@ export function deleteSubscription(id: string): Promise<void> {
 
 export type TodoInput = Omit<Todo, 'id'>
 
-export function listTodos(): Promise<Todo[]> {
-  return request<Todo[]>('/api/todos')
+export function listTodos(signal?: AbortSignal): Promise<Todo[]> {
+  return request<Todo[]>('/api/todos', signal ? { signal } : undefined)
 }
 
 export function createTodo(input: TodoInput): Promise<Todo> {
@@ -82,8 +86,8 @@ export function deleteTodo(id: string): Promise<void> {
   return request<void>(`/api/todos/${id}`, { method: 'DELETE' })
 }
 
-export function listReminders(): Promise<ReminderEvent[]> {
-  return request<ReminderEvent[]>('/api/reminders')
+export function listReminders(signal?: AbortSignal): Promise<ReminderEvent[]> {
+  return request<ReminderEvent[]>('/api/reminders', signal ? { signal } : undefined)
 }
 
 export function createReminder(input: {
@@ -109,6 +113,6 @@ export interface DashboardData {
   monthlyTotalComplete: boolean
 }
 
-export function getDashboard(): Promise<DashboardData> {
-  return request<DashboardData>('/api/dashboard')
+export function getDashboard(signal?: AbortSignal): Promise<DashboardData> {
+  return request<DashboardData>('/api/dashboard', signal ? { signal } : undefined)
 }

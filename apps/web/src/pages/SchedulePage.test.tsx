@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, expect, test, vi } from 'vitest'
 import type { ReminderEvent } from '@muse/shared'
 import { SchedulePage } from './SchedulePage'
+import '@/test/dialog'
 
 const reminders: ReminderEvent[] = [
   {
@@ -101,7 +102,9 @@ test('creates a manual reminder and shows it in the list', async () => {
     expect(screen.getByText('交水电费')).toBeTruthy()
   })
 
-  await user.type(screen.getByLabelText('提醒内容'), '体检')
+  await user.click(screen.getByRole('button', { name: '+ 添加提醒' }))
+  const dialog = screen.getByRole('dialog', { name: '添加提醒' })
+  await user.type(within(dialog).getByLabelText('提醒内容'), '体检')
   expect(screen.getByText('选择日期').getAttribute('aria-hidden')).toBe('true')
   await user.type(screen.getByLabelText('事项日期'), '2026-12-20')
   expect(screen.queryByText('选择日期')).toBeNull()
@@ -113,6 +116,7 @@ test('creates a manual reminder and shows it in the list', async () => {
   })
   expect(screen.getByText(/已添加提醒：体检/)).toBeTruthy()
   expect(document.activeElement).toBe(screen.getByText('体检'))
+  expect(screen.queryByRole('dialog')).toBeNull()
 })
 
 test('deletes a manual reminder after confirming', async () => {

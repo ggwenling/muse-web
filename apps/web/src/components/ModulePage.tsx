@@ -1,8 +1,12 @@
-import type { ReactNode } from 'react'
+import { useEffect, useState, type MouseEventHandler, type ReactNode } from 'react'
+import { ArrowUpRight } from 'lucide-react'
+import { motion } from 'motion/react'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
+import { EASE_OUT_EXPO, useSafeReducedMotion } from '@/lib/motion'
 
 interface ModulePageProps {
+  kind: 'subscriptions' | 'todos' | 'schedule'
   title: string
   summary?: ReactNode
   action?: ReactNode
@@ -13,27 +17,104 @@ interface ModulePageProps {
   children: ReactNode
 }
 
-export function ModulePage({ title, summary, action, loading, error, notice, onRetry, children }: ModulePageProps) {
+export function ModuleEmpty({ icon, title, action, onAction }: {
+  icon: ReactNode
+  title: string
+  action: string
+  onAction: MouseEventHandler<HTMLButtonElement>
+}) {
+  const reduced = useSafeReducedMotion()
   return (
-    <div className="module-page">
-      <header className="module-head">
-        <div className="min-w-0">
-          <h1 className="page-title">{title}</h1>
-          {!loading && !error && summary && <p className="mt-2 text-sm text-muted-foreground">{summary}</p>}
+    <motion.div
+      className="module-empty"
+      initial={reduced ? { opacity: 0 } : { opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.26, ease: EASE_OUT_EXPO }}
+    >
+      <span className="module-empty-icon">{icon}</span>
+      <p>{title}</p>
+      <button type="button" onClick={onAction}>{action}<ArrowUpRight aria-hidden="true" /></button>
+    </motion.div>
+  )
+}
+
+function ModuleSkeleton({ kind }: { kind: ModulePageProps['kind'] }) {
+  return (
+    <div role="status" className={`module-skeleton module-layout ${kind === 'subscriptions' ? '' : 'module-list-layout'}`}>
+      <span className="sr-only">加载中…</span>
+      <div className="module-records" aria-hidden="true">
+        <div className="skeleton-bar skeleton-heading" />
+        <div className="skeleton-list">
+          {[0, 1, 2].map(row => (
+            <div key={row} className="skeleton-row">
+              {kind !== 'subscriptions' && <span className={`skeleton-swatch ${kind === 'schedule' ? 'is-tile' : 'is-dot'}`} />}
+              <div className="skeleton-lines">
+                <span className="skeleton-bar skeleton-title" style={{ width: `${62 - row * 11}%` }} />
+                <span className="skeleton-bar skeleton-meta" style={{ width: `${38 - row * 5}%` }} />
+              </div>
+            </div>
+          ))}
         </div>
-        {!loading && !error && action}
+      </div>
+      {kind === 'subscriptions' && (
+        <div className="module-tools entry-panel statement" aria-hidden="true">
+          <div className="skeleton-bar skeleton-heading" />
+          <div className="skeleton-bar skeleton-meta mt-4" style={{ width: '42%' }} />
+          <div className="skeleton-bar skeleton-amount mt-3" />
+          <div className="skeleton-bar skeleton-meta mt-6" style={{ width: '78%' }} />
+        </div>
+      )}
+    </div>
+  )
+}
+
+export function ModulePage({ kind, title, summary, action, loading, error, notice, onRetry, children }: ModulePageProps) {
+  const reduced = useSafeReducedMotion()
+  const [visibleNotice, setVisibleNotice] = useState(notice)
+  const [noticePaused, setNoticePaused] = useState(false)
+
+  useEffect(() => {
+    setVisibleNotice(notice)
+  }, [notice])
+
+  useEffect(() => {
+    if (!visibleNotice || noticePaused) return
+    const timer = window.setTimeout(() => setVisibleNotice(''), 6000)
+    return () => window.clearTimeout(timer)
+  }, [visibleNotice, noticePaused])
+
+  return (
+    <div className={`module-page module-${kind}`}>
+      <header className="module-head">
+        <h1 className="page-title">{title}</h1>
+        {!loading && !error && summary && <p className="module-summary">{summary}</p>}
+        {!loading && !error && action && <div className="module-head-action">{action}</div>}
       </header>
       {loading ? (
-        <p role="status" className="mt-6 text-muted-foreground">加载中…</p>
+        <ModuleSkeleton kind={kind} />
       ) : error ? (
-        <Alert variant="destructive" className="mt-6 bg-card">
-          <AlertTitle>加载失败</AlertTitle>
-          <AlertDescription>{error}</AlertDescription>
-          <Button type="button" onClick={onRetry} className="mt-3 min-h-11">重试</Button>
-        </Alert>
+        <motion.div
+          initial={reduced ? { opacity: 0 } : { opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.24, ease: EASE_OUT_EXPO }}
+        >
+          <Alert variant="destructive" className="mt-6 bg-card">
+            <AlertTitle>加载失败</AlertTitle>
+            <AlertDescription>{error}</AlertDescription>
+            <Button type="button" onClick={onRetry} className="mt-3 min-h-11">重试</Button>
+          </Alert>
+        </motion.div>
       ) : (
         <>
-          <p role="status" className="module-notice">{notice}</p>
+          <p
+            role="status"
+            aria-live="polite"
+            className="module-notice"
+            onMouseEnter={() => setNoticePaused(true)}
+            onMouseLeave={() => setNoticePaused(false)}
+          >
+            {visibleNotice ? <span key={visibleNotice} className="module-notice-enter inline-block">{visibleNotice}</span> : null}
+          </p>
           {children}
         </>
       )}

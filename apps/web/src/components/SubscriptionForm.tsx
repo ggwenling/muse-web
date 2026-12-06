@@ -1,4 +1,5 @@
-import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
+import { LayoutGroup, motion } from 'motion/react'
 import type { Subscription, SubscriptionCategory } from '@muse/shared'
 import { Button } from '@/components/ui/button'
 import { DateInput } from '@/components/DateInput'
@@ -13,6 +14,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import type { SubscriptionInput } from '@/lib/api'
+import { EASE_OUT_EXPO, SPRING_PILL, useSafeReducedMotion } from '@/lib/motion'
 
 const categories: SubscriptionCategory[] = ['AI', '视频', '音乐', '云盘', '工具', '其他']
 const currencies = ['CNY', 'USD', 'JPY', 'HKD', 'EUR', 'GBP']
@@ -37,12 +39,33 @@ export function SubscriptionForm({ initial, heading, submitLabel, onSubmit, onCa
   const [source, setSource] = useState(initial?.source ?? '')
   const [status, setStatus] = useState<'active' | 'cancelled'>(initial?.status ?? 'active')
   const [errors, setErrors] = useState<Record<string, string>>({})
+  const [errorPulse, setErrorPulse] = useState(0)
   const [submitting, setSubmitting] = useState(false)
   const [submitError, setSubmitError] = useState('')
+  const reduced = useSafeReducedMotion()
 
   const formRef = useRef<HTMLFormElement>(null)
   const headingRef = useRef<HTMLHeadingElement>(null)
   const nameRef = useRef<HTMLInputElement>(null)
+
+  const dirty =
+    name !== (initial?.name ?? '') ||
+    price !== (initial ? String(initial.price) : '') ||
+    currency !== (initial?.currency ?? 'CNY') ||
+    cycle !== (initial?.cycle ?? '月') ||
+    renewalDate !== (initial?.renewalDate ?? '') ||
+    category !== (initial?.category ?? '其他') ||
+    source !== (initial?.source ?? '') ||
+    status !== (initial?.status ?? 'active')
+
+  function clearFieldError(field: string) {
+    if (!errors[field]) return
+    setErrors(prev => {
+      const next = { ...prev }
+      delete next[field]
+      return next
+    })
+  }
 
   useLayoutEffect(() => {
     const target = window.matchMedia?.('(pointer: coarse)').matches ? headingRef.current : nameRef.current
@@ -50,10 +73,19 @@ export function SubscriptionForm({ initial, heading, submitLabel, onSubmit, onCa
   }, [])
 
   useEffect(() => {
-    if (Object.keys(errors).length) {
+    if (!dirty || submitting) return
+    function onBeforeUnload(event: BeforeUnloadEvent) {
+      event.preventDefault()
+    }
+    window.addEventListener('beforeunload', onBeforeUnload)
+    return () => window.removeEventListener('beforeunload', onBeforeUnload)
+  }, [dirty, submitting])
+
+  useEffect(() => {
+    if (errorPulse > 0) {
       formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus()
     }
-  }, [errors])
+  }, [errorPulse])
 
   function validate(): boolean {
     const next: Record<string, string> = {}
@@ -66,6 +98,7 @@ export function SubscriptionForm({ initial, heading, submitLabel, onSubmit, onCa
     if (!/^\d{4}-\d{2}-\d{2}$/.test(renewalDate)) next.renewalDate = '请选择续费日期'
     if (!source.trim()) next.source = '请填写来源，例如 Google Play'
     setErrors(next)
+    if (Object.keys(next).length > 0) setErrorPulse(n => n + 1)
     return Object.keys(next).length === 0
   }
 
@@ -93,7 +126,18 @@ export function SubscriptionForm({ initial, heading, submitLabel, onSubmit, onCa
   }
 
   return (
-    <section aria-label={heading}>
+    <motion.section
+      aria-label={heading}
+      initial={reduced ? { opacity: 0 } : { opacity: 0, y: 10, filter: 'blur(3px)' }}
+      animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+      transition={{ duration: 0.24, ease: EASE_OUT_EXPO }}
+      onKeyDown={(event: KeyboardEvent<HTMLElement>) => {
+        if (event.key === 'Escape' && !submitting) {
+          event.preventDefault()
+          onCancel()
+        }
+      }}
+    >
       <Card className="sub-editor">
         <h2 className="panel-heading" ref={headingRef} tabIndex={-1}>{heading}</h2>
         <form ref={formRef} onSubmit={handleSubmit} noValidate>
@@ -104,16 +148,21 @@ export function SubscriptionForm({ initial, heading, submitLabel, onSubmit, onCa
               </Label>
               <Input
                 id="sub-name"
+                name="subscriptionName"
+                autoComplete="off"
                 ref={nameRef}
                 value={name}
-                onChange={event => setName(event.target.value)}
-                placeholder="例如 ChatGPT Plus"
+                onChange={event => {
+                  setName(event.target.value)
+                  clearFieldError('name')
+                }}
+                placeholder="例如 ChatGPT Plus…"
                 aria-invalid={Boolean(errors.name)}
                 aria-describedby={errors.name ? 'sub-name-error' : undefined}
                 className="min-h-11 text-base"
               />
               {errors.name ? (
-                <p id="sub-name-error" className="mt-1.5 text-sm text-destructive">
+                <p key={`name-${errorPulse}`} id="sub-name-error" className="field-error-shake mt-1.5 text-sm text-destructive">
                   {errors.name}
                 </p>
               ) : null}
@@ -141,16 +190,21 @@ export function SubscriptionForm({ initial, heading, submitLabel, onSubmit, onCa
               </Label>
               <Input
                 id="sub-price"
+                name="subscriptionPrice"
+                autoComplete="off"
                 inputMode="decimal"
                 value={price}
-                onChange={event => setPrice(event.target.value)}
-                placeholder="例如 30"
+                onChange={event => {
+                  setPrice(event.target.value)
+                  clearFieldError('price')
+                }}
+                placeholder="例如 30…"
                 aria-invalid={Boolean(errors.price)}
                 aria-describedby={errors.price ? 'sub-price-error' : undefined}
                 className="min-h-11 text-base"
               />
               {errors.price ? (
-                <p id="sub-price-error" className="mt-1.5 text-sm text-destructive">
+                <p key={`price-${errorPulse}`} id="sub-price-error" className="field-error-shake mt-1.5 text-sm text-destructive">
                   {errors.price}
                 </p>
               ) : null}
@@ -176,20 +230,32 @@ export function SubscriptionForm({ initial, heading, submitLabel, onSubmit, onCa
               <span className="mb-1.5 block text-sm font-medium text-secondary-foreground" id="sub-cycle-label">
                 周期
               </span>
-              <div role="group" aria-labelledby="sub-cycle-label" className="choice-group">
-                {(['月', '年'] as const).map(value => (
-                  <Button
-                    key={value}
-                    type="button"
-                    variant={cycle === value ? 'default' : 'outline'}
-                    aria-pressed={cycle === value}
-                    onClick={() => setCycle(value)}
-                    className="min-h-11 min-w-0 flex-1 px-1.5"
-                  >
-                    按{value}付费
-                  </Button>
-                ))}
-              </div>
+              <LayoutGroup id="sub-cycle">
+                <div role="group" aria-labelledby="sub-cycle-label" className="choice-group">
+                  {(['月', '年'] as const).map(value => {
+                    const selected = cycle === value
+                    return (
+                      <button
+                        key={value}
+                        type="button"
+                        aria-pressed={selected}
+                        onClick={() => setCycle(value)}
+                        className="min-h-11 min-w-0 flex-1 px-1.5"
+                      >
+                        {selected && (
+                          <motion.span
+                            layoutId="sub-cycle-thumb"
+                            className="choice-thumb"
+                            aria-hidden="true"
+                            transition={SPRING_PILL}
+                          />
+                        )}
+                        <span className="choice-label">按{value}付费</span>
+                      </button>
+                    )
+                  })}
+                </div>
+              </LayoutGroup>
             </div>
             <div>
               <Label htmlFor="sub-renewal" className="mb-1.5 block">
@@ -197,13 +263,17 @@ export function SubscriptionForm({ initial, heading, submitLabel, onSubmit, onCa
               </Label>
               <DateInput
                 id="sub-renewal"
+                name="subscriptionRenewalDate"
                 value={renewalDate}
-                onChange={event => setRenewalDate(event.target.value)}
+                onChange={event => {
+                  setRenewalDate(event.target.value)
+                  clearFieldError('renewalDate')
+                }}
                 aria-invalid={Boolean(errors.renewalDate)}
                 aria-describedby={errors.renewalDate ? 'sub-renewal-error' : undefined}
               />
               {errors.renewalDate ? (
-                <p id="sub-renewal-error" className="mt-1.5 text-sm text-destructive">
+                <p key={`renewal-${errorPulse}`} id="sub-renewal-error" className="field-error-shake mt-1.5 text-sm text-destructive">
                   {errors.renewalDate}
                 </p>
               ) : null}
@@ -214,15 +284,20 @@ export function SubscriptionForm({ initial, heading, submitLabel, onSubmit, onCa
               </Label>
               <Input
                 id="sub-source"
+                name="subscriptionSource"
+                autoComplete="off"
                 value={source}
-                onChange={event => setSource(event.target.value)}
-                placeholder="例如 Google Play、官网"
+                onChange={event => {
+                  setSource(event.target.value)
+                  clearFieldError('source')
+                }}
+                placeholder="例如 Google Play、官网…"
                 aria-invalid={Boolean(errors.source)}
                 aria-describedby={errors.source ? 'sub-source-error' : undefined}
                 className="min-h-11 text-base"
               />
               {errors.source ? (
-                <p id="sub-source-error" className="mt-1.5 text-sm text-destructive">
+                <p key={`source-${errorPulse}`} id="sub-source-error" className="field-error-shake mt-1.5 text-sm text-destructive">
                   {errors.source}
                 </p>
               ) : null}
@@ -243,7 +318,7 @@ export function SubscriptionForm({ initial, heading, submitLabel, onSubmit, onCa
             </div>
           </div>
           {submitError ? (
-            <p role="alert" className="mt-4 text-sm text-destructive">
+            <p role="alert" className="field-error-shake mt-4 text-sm text-destructive">
               {submitError}
             </p>
           ) : null}
@@ -263,6 +338,6 @@ export function SubscriptionForm({ initial, heading, submitLabel, onSubmit, onCa
           </div>
         </form>
       </Card>
-    </section>
+    </motion.section>
   )
 }

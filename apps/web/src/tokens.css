@@ -2,6 +2,7 @@
   color-scheme: dark;
   --font-body: 'IBM Plex Sans', 'PingFang SC', 'Noto Sans SC', 'Hiragino Sans GB', 'Microsoft YaHei', system-ui, sans-serif;
   --font-display: Georgia, 'Songti SC', 'SimSun', serif;
+  --font-ui: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif;
   --background: 19 17 15;
   --card: 30 28 25;
   --foreground: 239 237 233;
@@ -21,5 +22,18 @@
   --ring: var(--foreground);
   --destructive: 239 181 167;
   --destructive-foreground: var(--background);
+  --empty-surface: 43 41 37;
+  --nav-canvas: #1e1c19;
+  --nav-stroke: #423f3b;
+  --nav-active: #2b2925;
+  --nav-ink: #efede9;
+  --nav-muted: #a8a49e;
   --radius: 0.75rem;
 }
+
+.muse-shell:not(.is-home), .subscription-options {
+  color: rgb(var(--foreground));
+  background-color: rgb(var(--background));
+}
+
+.subscription-options { background-color: rgb(var(--card)); }

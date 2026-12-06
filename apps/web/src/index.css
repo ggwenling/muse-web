@@ -1,9 +1,8 @@
-/* Hallmark · shape: app screen · theme: Soot (brand) · genre: editorial · scope: app · redesign: full · signature: dated daily brief paired with a subscription statement · nav: existing tabs */
-/* Critique: lead with today's work, bring counts into the mobile first screen, and group monthly spending in the desktop side column. */
-/* Hallmark · waive 26b · navigation buttons and retry have no disabled state · every dashboard action can be used as soon as it is shown. */
 @import './tokens.css';
 @import './module-pages.css';
 @import './navigation.css';
+@import './home.css';
+@import './motion.css';
 
 @tailwind base;
 @tailwind components;
@@ -19,12 +18,45 @@
     text-underline-offset: 3px;
   }
 
+  @media (pointer: fine) {
+    html { overscroll-behavior: none; }
+  }
+
   body {
     @apply min-h-screen bg-background text-foreground antialiased caret-foreground selection:bg-primary selection:text-primary-foreground;
+  }
+
+  h1, h2, h3 {
+    scroll-margin-top: 1.5rem;
   }
 }
 
 @layer components {
+  .skip-link {
+    position: fixed;
+    inset-block-start: max(0.75rem, env(safe-area-inset-top, 0px));
+    inset-inline-start: max(0.75rem, env(safe-area-inset-left, 0px));
+    z-index: 60;
+    padding: 0.625rem 1rem;
+    border-radius: 999px;
+    background: rgb(var(--primary));
+    color: rgb(var(--primary-foreground));
+    font-size: 0.875rem;
+    font-weight: 500;
+    transform: translateY(-200%);
+    opacity: 0;
+    pointer-events: none;
+    transition: transform 160ms cubic-bezier(0.16, 1, 0.3, 1), opacity 160ms ease;
+  }
+
+  .skip-link:focus-visible {
+    transform: translateY(0);
+    opacity: 1;
+    pointer-events: auto;
+    outline: 2px solid rgb(var(--ring));
+    outline-offset: 3px;
+  }
+
   .page-title {
     font-family: var(--font-display);
     font-size: clamp(2.25rem, 4vw, 3.25rem);
@@ -33,135 +65,11 @@
     letter-spacing: -.035em;
     min-width: 0;
     overflow-wrap: break-word;
-  }
-
-  .home-dashboard {
-    @apply mx-auto max-w-6xl px-4 pb-28 pt-7 sm:px-8 sm:pb-32 sm:pt-12;
-  }
-
-  .home-layout {
-    @apply mt-6 grid items-start gap-6 sm:mt-8 sm:gap-8;
-    grid-template-areas: "brief" "counts" "modules" "account";
-    grid-template-columns: minmax(0, 1fr);
-    reading-flow: grid-rows;
-  }
-
-  .home-brief {
-    grid-area: brief;
-    @apply grid grid-cols-[auto_minmax(0,1fr)] items-center gap-4 sm:gap-6;
-  }
-
-  .home-counts { grid-area: counts; }
-  .home-modules { grid-area: modules; }
-  .home-account {
-    grid-area: account;
-    container-type: inline-size;
-  }
-
-  .home-date {
-    @apply flex w-[4.5rem] flex-col overflow-hidden rounded-lg border border-border bg-foreground text-center text-primary-foreground sm:w-[5.75rem];
-  }
-
-  .home-month {
-    @apply bg-secondary py-1.5 text-xs font-medium leading-none text-secondary-foreground;
-  }
-
-  .home-day {
-    @apply pb-1 pt-2 text-[2.25rem] font-medium leading-none tracking-tight tabular-nums sm:pt-3 sm:text-5xl;
-  }
-
-  .home-weekday {
-    @apply pb-2 text-xs leading-tight sm:pb-3;
-  }
-
-  .home-focus-text {
-    @apply text-xl leading-snug sm:text-3xl;
-    overflow-wrap: break-word;
-  }
-
-  .home-metrics {
-    @apply grid grid-cols-3 overflow-hidden rounded-lg border border-border bg-card;
-  }
-
-  .home-metrics > li + li {
-    @apply border-l border-border;
-  }
-
-  .home-metric {
-    @apply flex min-h-16 w-full flex-col items-start justify-center gap-1 px-3 py-2 text-left;
-  }
-
-  .home-module {
-    @apply grid min-h-14 w-full items-center gap-x-2 px-1.5 py-2 text-left sm:gap-x-3 sm:px-2;
-    grid-template-columns: auto minmax(0, 1fr) auto auto;
-  }
-
-  .home-module-icon {
-    @apply grid h-8 w-8 place-items-center rounded-lg bg-secondary text-secondary-foreground;
-  }
-
-  .home-module-body {
-    @apply grid min-w-0 gap-y-0.5 sm:grid-cols-[3rem_minmax(0,1fr)] sm:items-baseline sm:gap-x-2;
-  }
-
-  .home-timing {
-    @apply max-w-[7em] text-right text-xs leading-snug text-secondary-foreground tabular-nums;
-  }
-
-  .home-amount {
-    font-size: 2.75rem;
-    font-size: clamp(1rem, calc(155cqi / var(--amount-length)), 2.75rem);
-    font-variant-numeric: lining-nums tabular-nums;
-    overflow-wrap: anywhere;
-  }
-
-  @container page (min-width: 52rem) {
-    .home-layout {
-      grid-template-areas: "brief account" "modules counts";
-      grid-template-columns: minmax(0, 1.75fr) minmax(16rem, 1fr);
-      column-gap: clamp(1.5rem, 3vw, 2.5rem);
-    }
-
-    .home-brief {
-      @apply self-stretch content-center border-y border-border py-4;
-    }
-  }
-
-  @container page (max-width: 19rem) {
-    .home-masthead > div { flex-wrap: wrap; }
-    .home-brief { grid-template-columns: minmax(0, 1fr); }
-    .home-date {
-      @apply w-fit flex-row items-baseline gap-2 rounded-none border-0 bg-transparent text-foreground;
-    }
-    .home-date > span { @apply bg-transparent p-0; }
-    .home-metrics { grid-template-columns: minmax(0, 1fr); }
-    .home-metrics > li + li { @apply border-l-0 border-t; }
-    .home-metric { @apply flex-row items-center justify-between; }
-    .home-module { grid-template-columns: auto minmax(0, 1fr) auto; }
-    .home-module > svg { grid-area: 1 / 3; }
-    .home-timing { @apply col-start-2 text-left; }
+    text-wrap: balance;
   }
 }
-
-.home-dashboard button {
-  scroll-margin-block: 1rem calc(6rem + env(safe-area-inset-bottom));
-}
-
-.home-dashboard button:focus-visible, .muse-tab:focus-visible {
-  outline: 2px solid currentColor;
-  outline-offset: -4px;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .home-add:hover { background-color: rgb(var(--secondary-foreground)); }
-  .home-control:hover, .muse-tab:not([aria-current]):hover { background-color: rgb(var(--secondary)); }
-}
-
-.home-add:active { background-color: rgb(var(--muted-foreground)); }
-.home-control:active, .muse-tab:not([aria-current]):active { background-color: rgb(var(--accent)); }
 
 @media (prefers-reduced-motion: no-preference) {
-  .home-dashboard button:not(:focus-visible), .muse-tab:not(:focus-visible) { transition: background-color 120ms ease-out; }
-  .home-add:not(:focus-visible), .muse-tab:not(:focus-visible) { transition: background-color 120ms ease-out, transform 120ms ease-out; }
-  .home-add:active:not(:focus-visible), .muse-tab:active:not(:focus-visible) { transform: scale(.97); }
+  .muse-tab:not(:focus-visible) { transition: background-color 120ms ease-out, transform 120ms ease-out; }
+  .muse-tab:active:not(:focus-visible) { transform: scale(.97); }
 }
