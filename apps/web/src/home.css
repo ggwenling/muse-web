@@ -18,7 +18,7 @@
   min-height: calc(100svh - var(--safe-top) - var(--safe-bottom));
   margin-inline: auto;
   padding: calc(16 * var(--u)) calc(20 * var(--u)) calc(88 * var(--u) + max(0px, 20 * var(--u) - var(--safe-bottom)));
-  font-family: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  font-family: var(--font-ui);
   font-weight: 400;
 }
 
@@ -72,8 +72,22 @@
   font-size: max(.8125rem, calc(13 * var(--u)));
   line-height: 1.5;
 }
+.home-status.text-destructive { color: rgb(var(--destructive)); }
 .home-status svg { width: calc(18 * var(--u)); height: calc(18 * var(--u)); flex: none; }
 
+.home-latest-expense {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .25rem .6rem;
+  min-height: 44px;
+  margin-top: .5rem;
+  color: var(--home-muted);
+  font-size: .875rem;
+  text-align: start;
+}
+.home-latest-expense strong { color: var(--home-ink); font-variant-numeric: tabular-nums; }
+.home-latest-expense svg { width: .875rem; height: .875rem; }
 .home-body { display: grid; gap: calc(33 * var(--u)); margin-top: calc(36 * var(--u)); }
 .home-overview-head, .home-account-head, .home-account-footer {
   display: flex;
@@ -109,6 +123,7 @@
   position: absolute;
   inset: 0;
   z-index: -1;
+  border: 1px solid transparent;
   border-radius: inherit;
   background: var(--home-accent);
   box-shadow: 0 2px 6px rgb(10 9 8 / 0.25);
@@ -125,7 +140,7 @@
 .home-metrics li { min-width: 28%; }
 .home-metrics button { display: grid; gap: calc(3 * var(--u)); text-align: start; }
 .home-metric-number, .home-amount {
-  font-family: 'IBM Plex Sans', 'Noto Sans SC', sans-serif;
+  font-family: 'IBM Plex Sans', var(--font-ui);
   font-variant-numeric: lining-nums tabular-nums;
 }
 .home-metric-number {
@@ -203,7 +218,7 @@
 }
 
 .home-new { margin: auto 0 0 auto; }
-.home-body, .home-dashboard > [role="alert"] { margin-bottom: calc(27 * var(--u)); }
+.home-body, .home-dashboard > .home-error, .home-dashboard > [role="alert"] { margin-bottom: calc(27 * var(--u)); }
 .home-new .home-disclosure-trigger {
   gap: calc(6 * var(--u));
   min-width: calc(101 * var(--u));
@@ -223,7 +238,7 @@
   inset-block-start: calc(100% + 6px);
   min-width: 8rem;
   width: max-content;
-  max-width: min(14rem, calc(100vw - 3rem));
+  max-width: min(14rem, calc(100dvw - 3rem));
   border: 1px solid var(--home-stroke);
   border-radius: .65rem;
   padding: .25rem;
@@ -236,8 +251,17 @@
   font-size: .875rem;
   overflow-wrap: anywhere;
 }
+.home-popover:focus { outline: none; }
 .home-month .home-popover { inset-inline-end: 0; padding: .75rem; }
 .home-month .home-popover p + p { margin-top: .375rem; color: var(--home-muted); }
+.home-account-menu { flex: none; }
+.home-account-menu .home-disclosure-trigger { min-inline-size: 44px; }
+.home-account-menu .home-popover { inset-inline-end: 0; }
+.home-account-email {
+  padding: .5rem .625rem;
+  border-block-end: 1px solid var(--home-stroke);
+  color: var(--home-muted);
+}
 .home-new .home-popover { inset: auto 0 calc(100% + 6px) auto; }
 .home-popover button { display: flex; justify-content: space-between; align-items: center; gap: .5rem; width: 100%; min-height: 44px; padding-inline: .625rem; border-radius: .4rem; transition: background-color 150ms cubic-bezier(0.22, 1, 0.36, 1), color 150ms cubic-bezier(0.22, 1, 0.36, 1); }
 
@@ -298,7 +322,7 @@
     gap: clamp(18px, 2.8svh, 26px);
     margin-block: clamp(18px, 3svh, 28px) 14px;
   }
-  .home-dashboard > [role="alert"] { margin-bottom: 14px; }
+  .home-dashboard > .home-error, .home-dashboard > [role="alert"] { margin-bottom: 14px; }
   .home-metrics { margin-top: clamp(10px, 1.7svh, 16px); }
   .home-period { padding-block: 1px; }
   .home-period button, .home-month .home-disclosure-trigger { font-size: max(.875rem, calc(13 * var(--u))); }
@@ -354,7 +378,16 @@
     .home-body { display: contents; }
     .home-overview { grid-area: overview; }
     .home-account { grid-area: account; align-self: start; }
-    .home-dashboard > [role="alert"] { grid-column: 1 / -1; }
+    .home-dashboard > .home-error, .home-dashboard > [role="alert"] { grid-column: 1 / -1; }
     .home-new { grid-area: actions; align-self: end; margin-top: .75rem; }
+  }
+}
+
+@media (forced-colors: active) {
+  .home-period-thumb {
+    border: 2px solid Highlight;
+  }
+  .home-period button[aria-pressed="true"] {
+    color: Highlight;
   }
 }

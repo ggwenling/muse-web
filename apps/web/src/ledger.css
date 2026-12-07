@@ -1,0 +1,141 @@
+.ledger-layout {
+  display: grid;
+  align-items: start;
+  gap: clamp(1.25rem, 3vw, 2rem);
+  margin-top: var(--section-gap);
+}
+
+.ledger-layout > * { min-width: 0; }
+
+@container page (min-width: 52rem) {
+  .module-page.module-ledger { padding-inline: 2rem; padding-top: 3rem; }
+  .ledger-layout { grid-template-columns: minmax(0, 1.75fr) minmax(16rem, 1fr); }
+}
+
+.ledger-records-heading,
+.ledger-month {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.ledger-records-heading { justify-content: space-between; gap: .25rem .5rem; }
+.ledger-month { flex-wrap: nowrap; max-width: 100%; }
+.ledger-month > input { width: 9rem; min-width: 0; padding-inline: .5rem; }
+.module-ledger .module-add { min-height: 44px; }
+
+.ledger-totals {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .625rem 1rem;
+  margin: .75rem 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.ledger-totals dt,
+.ledger-message,
+.ledger-note,
+.ledger-category small {
+  color: rgb(var(--muted-foreground));
+  font-size: .875rem;
+}
+
+.ledger-totals dd,
+.ledger-amount,
+.ledger-category > span,
+.ledger-note { overflow-wrap: anywhere; }
+.ledger-totals dd { font-size: 1.125rem; font-weight: 500; }
+.ledger-totals-note { grid-column: 1 / -1; }
+.ledger-totals-note dd { font-size: .875rem; }
+.ledger-message { margin-block: .75rem; }
+
+.ledger-row { grid-template-columns: minmax(0, 1fr) minmax(0, 48%); }
+.ledger-row .record-actions { grid-column: 1 / -1; }
+.ledger-note { margin-top: .25rem; white-space: pre-wrap; }
+.ledger-amount { text-align: end; font-variant-numeric: tabular-nums; }
+
+.ledger-categories summary {
+  min-height: 44px;
+  align-content: center;
+  cursor: pointer;
+}
+
+.ledger-categories::details-content {
+  interpolate-size: allow-keywords;
+  overflow: clip;
+  contain: layout;
+}
+
+.ledger-categories[open]::details-content {
+  overflow-clip-margin: 4px;
+}
+
+.ledger-categories:not([open])::details-content {
+  block-size: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ledger-categories::details-content {
+    transition-property: block-size, content-visibility, display;
+    transition-duration: var(--dur-standard, 240ms);
+    transition-timing-function: var(--ease-expo-out, cubic-bezier(0.16, 1, 0.3, 1));
+    transition-behavior: allow-discrete;
+  }
+}
+
+.ledger-categories > .record-list { margin: .5rem 0; }
+.ledger-categories > button { margin-top: .5rem; }
+.ledger-category {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+  min-height: 44px;
+}
+.ledger-category small { display: block; }
+
+.ledger-form-fields {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+@media (min-width: 22rem) {
+  .ledger-entry-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: .75rem; }
+  .ledger-entry-fields > :nth-last-child(-n + 2) { grid-column: 1 / -1; }
+}
+
+.module-page .ledger-form-fields .entry-input {
+  min-block-size: 44px;
+  border: 1px solid rgb(var(--input));
+  background-color: rgb(var(--background));
+  color: rgb(var(--foreground));
+  padding: .375rem .75rem;
+}
+.module-page .ledger-form-fields select.entry-input {
+  color: rgb(var(--foreground));
+  background-color: rgb(var(--background));
+}
+.module-page .ledger-form-fields select.entry-input option {
+  background-color: rgb(var(--card));
+  color: rgb(var(--foreground));
+}
+.module-page .ledger-form-fields textarea.entry-input,
+.module-page .ledger-form-fields textarea,
+.module-page .ledger-form textarea,
+#ledger-note {
+  field-sizing: content;
+  height: auto;
+  min-block-size: 2lh;
+  max-block-size: 8lh;
+  resize: vertical;
+}
+.module-page .ledger-archive,
+.ledger-archive {
+  display: flex;
+  gap: .5rem;
+  align-items: center;
+  min-height: 44px;
+  cursor: pointer;
+}
+.ledger-archive input { width: 1.25rem; height: 1.25rem; accent-color: rgb(var(--primary)); }

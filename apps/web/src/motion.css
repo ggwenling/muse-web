@@ -114,24 +114,6 @@
   transform: rotate(45deg);
 }
 
-/* Shared-element gliding pill backing for nav, period switcher & choice groups */
-.motion-pill-track {
-  position: relative;
-}
-
-.motion-pill-item {
-  position: relative;
-  z-index: 1;
-}
-
-.motion-pill-bg {
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  border-radius: inherit;
-  pointer-events: none;
-}
-
 /* Animated strike-through sweep for completed todos */
 .todo-title-text {
   position: relative;
@@ -166,7 +148,7 @@
 /* Subtle row surface illumination, delete-armed tint & schedule date tile response */
 .module-row {
   position: relative;
-  transition: background 200ms var(--ease-smooth);
+  transition: background-color 200ms var(--ease-smooth);
 }
 
 .module-row.is-confirming-delete {
@@ -281,10 +263,6 @@
   50% { opacity: 0.9; }
 }
 
-.loading-breathe {
-  animation: soot-breathe 1.6s ease-in-out infinite;
-}
-
 @keyframes skeleton-shimmer {
   0% { background-position: 100% 0; }
   100% { background-position: -100% 0; }
@@ -301,7 +279,17 @@
     rgb(43 41 37 / 0.65) 100%
   );
   background-size: 220% 100%;
-  animation: skeleton-shimmer 1.6s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .loading-breathe {
+    animation: soot-breathe 1.6s ease-in-out infinite;
+  }
+
+  .skeleton-bar,
+  .skeleton-swatch {
+    animation: skeleton-shimmer 1.6s ease-in-out infinite;
+  }
 }
 
 .skeleton-heading { width: 5.5rem; height: 1.25rem; }
@@ -326,11 +314,10 @@
   box-shadow:
     inset 0 1px 0 rgb(239 237 233 / 0.1),
     0 18px 48px rgb(10 9 8 / 0.56);
-  transition:
-    opacity var(--dur-dialog) var(--ease-expo-out),
-    transform var(--dur-dialog) var(--ease-expo-out),
-    overlay var(--dur-dialog) allow-discrete,
-    display var(--dur-dialog) allow-discrete;
+  transition-property: opacity, transform, overlay, display;
+  transition-duration: var(--dur-dialog);
+  transition-timing-function: var(--ease-expo-out);
+  transition-behavior: allow-discrete;
   opacity: 0;
   transform: translateY(12px) scale(0.965);
 }
@@ -388,11 +375,10 @@
 .compose-dialog::backdrop {
   backdrop-filter: blur(0px);
   opacity: 0;
-  transition:
-    opacity var(--dur-dialog) var(--ease-expo-out),
-    backdrop-filter var(--dur-dialog) var(--ease-expo-out),
-    overlay var(--dur-dialog) allow-discrete,
-    display var(--dur-dialog) allow-discrete;
+  transition-property: opacity, backdrop-filter, overlay, display;
+  transition-duration: var(--dur-dialog);
+  transition-timing-function: var(--ease-expo-out);
+  transition-behavior: allow-discrete;
 }
 
 .compose-dialog[open]::backdrop {
@@ -483,7 +469,10 @@
   .compose-dialog,
   .compose-dialog[open] {
     transform: none;
-    transition: opacity 140ms linear, overlay 140ms allow-discrete, display 140ms allow-discrete;
+    transition-property: opacity, overlay, display;
+    transition-duration: 140ms;
+    transition-timing-function: linear;
+    transition-behavior: allow-discrete;
   }
 
   @starting-style {
@@ -496,7 +485,10 @@
   .compose-dialog::backdrop,
   .compose-dialog[open]::backdrop {
     backdrop-filter: none;
-    transition: opacity 140ms linear, overlay 140ms allow-discrete, display 140ms allow-discrete;
+    transition-property: opacity, overlay, display;
+    transition-duration: 140ms;
+    transition-timing-function: linear;
+    transition-behavior: allow-discrete;
   }
 
   .module-page .task-toggle.is-just-toggled[data-state="checked"]::before,
@@ -504,10 +496,7 @@
   .module-page .task-toggle.is-just-toggled[data-state="checked"] svg polyline,
   .field-error-shake,
   .module-notice-enter,
-  .module-row.is-just-created,
-  .loading-breathe,
-  .skeleton-bar,
-  .skeleton-swatch {
+  .module-row.is-just-created {
     animation: none;
   }
 

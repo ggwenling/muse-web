@@ -1,0 +1,36 @@
+.gmail-discovery {
+  min-width: 0;
+  margin-top: var(--section-gap);
+}
+
+.gmail-discovery-header,
+.gmail-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .375rem .75rem;
+}
+
+.gmail-discovery-header { justify-content: space-between; }
+.gmail-discovery-header a {
+  color: rgb(var(--muted-foreground));
+  font-size: .875rem;
+  line-height: 2.75rem;
+  text-decoration: underline;
+}
+
+.gmail-discovery button { min-height: 44px; }
+.gmail-status:not(:empty), .gmail-error, .gmail-email, .gmail-gemini { margin-block: .5rem; }
+.gmail-status, .gmail-email, .gmail-gemini p {
+  color: rgb(var(--muted-foreground));
+  font-size: .875rem;
+  overflow-wrap: anywhere;
+}
+
+.gmail-error { color: rgb(var(--destructive)); font-size: .875rem; }
+.gmail-gemini, .gmail-suggestions { margin-top: .75rem; }
+.gmail-gemini > button { margin-top: .5rem; }
+.gmail-consent { display: flex; align-items: center; gap: .5rem; min-height: 44px; font-size: .875rem; }
+.gmail-consent input { width: 1.125rem; height: 1.125rem; accent-color: rgb(var(--primary)); }
+.gmail-suggestion { padding-block: .75rem; }
+.gmail-suggestion .gmail-actions { margin-top: .25rem; }

@@ -1,6 +1,5 @@
-import { randomUUID } from 'node:crypto'
 import type { Todo } from '@muse/shared'
-import { Router } from 'express'
+import type { ApiRouter } from './api-router.js'
 import { isDateOnly } from '../dates.js'
 import type { Store } from '../db.js'
 import { HttpError } from '../http-error.js'
@@ -58,12 +57,7 @@ function requireTodo(todo: Todo | undefined): Todo {
   return todo
 }
 
-export function createTodosRouter(store: Store): Router {
-  const router = Router()
-  router.param('id', (_request, _response, next, id: string) => {
-    next(id.includes('\0') ? new HttpError(404, 'Todo not found') : undefined)
-  })
-
+export function registerTodosRoutes(router: ApiRouter, store: Store) {
   router.get('/', async (_request, response) => {
     response.json((await store.listTodos()).sort(compareTodos))
   })
@@ -76,7 +70,7 @@ export function createTodosRouter(store: Store): Router {
     const { title, priority = '中', dueDate = null, done = false } = readTodoFields(request.body)
     if (title === undefined) throw new HttpError(400, 'Title is required')
 
-    const todo = await store.createTodo({ id: randomUUID(), title, priority, dueDate, done })
+    const todo = await store.createTodo({ id: crypto.randomUUID(), title, priority, dueDate, done })
     response.status(201).json(todo)
   })
 
@@ -94,6 +88,4 @@ export function createTodosRouter(store: Store): Router {
     if (!(await store.deleteTodo(request.params.id))) throw new HttpError(404, 'Todo not found')
     response.status(204).end()
   })
-
-  return router
 }

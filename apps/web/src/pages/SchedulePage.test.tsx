@@ -102,7 +102,7 @@ test('creates a manual reminder and shows it in the list', async () => {
     expect(screen.getByText('交水电费')).toBeTruthy()
   })
 
-  await user.click(screen.getByRole('button', { name: '+ 添加提醒' }))
+  await user.click(screen.getByRole('button', { name: '添加提醒' }))
   const dialog = screen.getByRole('dialog', { name: '添加提醒' })
   await user.type(within(dialog).getByLabelText('提醒内容'), '体检')
   expect(screen.getByText('选择日期').getAttribute('aria-hidden')).toBe('true')
@@ -171,4 +171,21 @@ test('orders the list by reminder day across a month boundary without subtractin
   expect(within(rows[0]).getByText('交水电费')).toBeTruthy()
   expect(within(rows[0]).getByLabelText('2026-12-29').getAttribute('datetime')).toBe('2026-12-29')
   expect(within(rows[1]).getByLabelText('2027-01-01').getAttribute('datetime')).toBe('2027-01-01')
+})
+
+test('ignores the N shortcut while loading fails and does not auto-open after retry', async () => {
+  let fail = true
+  mockFetch(() => {
+    if (fail) throw new Error('offline')
+    return []
+  })
+  const user = userEvent.setup()
+  render(<SchedulePage />)
+
+  expect(await screen.findByRole('alert')).toBeTruthy()
+  await user.keyboard('n')
+  fail = false
+  await user.click(screen.getByRole('button', { name: '重试' }))
+  expect(await screen.findByText('暂无提醒')).toBeTruthy()
+  expect(screen.queryByRole('dialog')).toBeNull()
 })

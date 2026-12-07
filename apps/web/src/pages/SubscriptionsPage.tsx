@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
-import type { Subscription } from '@muse/shared'
+import type { GmailSuggestion, Subscription } from '@muse/shared'
 import { ModuleEmpty, ModulePage } from '@/components/ModulePage'
 import { DeleteAction } from '@/components/DeleteAction'
+import { GmailDiscovery } from '@/components/GmailDiscovery'
 import { LayersIcon, PlusIcon } from '@/components/icons'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -19,6 +20,7 @@ import {
   type SubscriptionInput,
 } from '@/lib/api'
 import { daysUntil, formatDateShort, formatMoney, renewalLabel } from '@/lib/format'
+import { dismissGmailSuggestion } from '@/lib/gmail-api'
 import {
   EASE_EXIT,
   EASE_OUT_EXPO,
@@ -29,7 +31,7 @@ import {
   useSafeReducedMotion,
 } from '@/lib/motion'
 
-type FormMode = { kind: 'create' } | { kind: 'edit'; subscription: Subscription } | null
+type FormMode = { kind: 'create'; suggestion?: GmailSuggestion } | { kind: 'edit'; subscription: Subscription } | null
 
 function sortSubscriptions(left: Subscription, right: Subscription): number {
   if (left.status !== right.status) return left.status === 'active' ? -1 : 1
@@ -44,6 +46,7 @@ export function SubscriptionsPage({ initialCreate = false }: { initialCreate?: b
   const [form, setForm] = useState<FormMode>(initialCreate ? { kind: 'create' } : null)
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null)
   const [notice, setNotice] = useState('')
+  const [acceptedSuggestions, setAcceptedSuggestions] = useState<string[]>([])
   const [justChangedId, setJustChangedId] = useState<string | null>(null)
 
   const opener = useRef<HTMLButtonElement | null>(null)
@@ -95,7 +98,7 @@ export function SubscriptionsPage({ initialCreate = false }: { initialCreate?: b
         getMonthlyTotal(controller.signal),
       ])
       if (currentRequest !== loadRequest.current || controller.signal.aborted) return
-      setSubscriptions([...items].sort(sortSubscriptions))
+      setSubscriptions(items.toSorted(sortSubscriptions))
       setTotal(monthly)
     } catch (error) {
       if (currentRequest !== loadRequest.current || isAbortError(error)) return
@@ -116,7 +119,7 @@ export function SubscriptionsPage({ initialCreate = false }: { initialCreate?: b
 
   useEffect(() => {
     function onKeyDown(event: globalThis.KeyboardEvent) {
-      if (form || event.metaKey || event.ctrlKey || event.altKey) return
+      if (loading || error || form || event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || event.isComposing || document.querySelector('dialog[open]')) return
       if (event.key !== 'n' && event.key !== 'N') return
       const target = event.target as HTMLElement | null
       if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)) return
@@ -128,14 +131,22 @@ export function SubscriptionsPage({ initialCreate = false }: { initialCreate?: b
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [form])
+  }, [loading, error, form])
 
   async function handleCreate(values: SubscriptionInput) {
     const created = await createSubscription(values)
-    setSubscriptions(previous => [...previous, created].sort(sortSubscriptions))
+    const message = `已添加 ${created.name}`
+    setSubscriptions(previous => [...previous, created].toSorted(sortSubscriptions))
     setJustChangedId(created.id)
     closeForm()
-    setNotice(`已添加 ${created.name}`)
+    setNotice(message)
+    if (form?.kind === 'create' && form.suggestion) {
+      const { id } = form.suggestion
+      setAcceptedSuggestions(ids => [...ids, id])
+      void dismissGmailSuggestion(id).catch(() => {
+        setNotice(current => current === message ? `${message}。Gmail 建议暂未标记为已处理` : current)
+      })
+    }
     void refreshTotal()
   }
 
@@ -143,7 +154,7 @@ export function SubscriptionsPage({ initialCreate = false }: { initialCreate?: b
     if (form?.kind !== 'edit') return
     const updated = await updateSubscription(form.subscription.id, values)
     setSubscriptions(previous =>
-      previous.map(item => (item.id === updated.id ? updated : item)).sort(sortSubscriptions),
+      previous.map(item => (item.id === updated.id ? updated : item)).toSorted(sortSubscriptions),
     )
     setJustChangedId(updated.id)
     closeForm()
@@ -175,19 +186,20 @@ export function SubscriptionsPage({ initialCreate = false }: { initialCreate?: b
   const active = subscriptions.filter(item => item.status === 'active').length
   const amount = total ? formatMoney(total.totalCNY, 'CNY') : ''
   const decimalPoint = amount.lastIndexOf('.')
+  const suggestion = form?.kind === 'create' ? form.suggestion : undefined
 
   return (
-    <ModulePage kind="subscriptions" title="订阅" loading={loading} error={error} notice={notice} onRetry={() => void load()}
+    <ModulePage kind="subscriptions" title="订阅" loading={loading} error={error} notice={notice} onNoticeDismiss={() => setNotice('')} onRetry={() => void load()}
       summary={`共 ${subscriptions.length} 项订阅，${active} 项使用中`}
-      action={<Button ref={addButton} type="button" aria-label="+ 添加订阅" className={form ? 'hidden' : 'module-add'}
+      action={<Button ref={addButton} type="button" hidden={Boolean(form)} className={form ? 'hidden' : 'module-add'}
         onClick={event => openForm({ kind: 'create' }, event.currentTarget)}><PlusIcon />添加订阅</Button>}>
       <div className={`module-layout ${form ? 'is-editing' : ''}`}>
         <div className="module-records">
           {form && (
-            <SubscriptionForm key={form.kind === 'edit' ? form.subscription.id : 'create'}
-              initial={form.kind === 'edit' ? form.subscription : undefined}
-              heading={form.kind === 'edit' ? `编辑 ${form.subscription.name}` : '添加订阅'}
-              submitLabel={form.kind === 'edit' ? '保存修改' : '添加订阅'}
+            <SubscriptionForm key={form.kind === 'edit' ? form.subscription.id : suggestion?.id ?? 'create'}
+              initial={form.kind === 'edit' ? form.subscription : suggestion && { ...suggestion, status: 'active', source: 'Gmail' }}
+              heading={form.kind === 'edit' ? `编辑 ${form.subscription.name}` : suggestion ? '核对 Gmail 建议' : '添加订阅'}
+              submitLabel={form.kind === 'edit' ? '保存修改' : suggestion ? '确认添加' : '添加订阅'}
               onSubmit={form.kind === 'edit' ? handleUpdate : handleCreate} onCancel={closeForm} />
           )}
           <section hidden={Boolean(form)} aria-labelledby="subscriptions-list-heading">
@@ -226,8 +238,9 @@ export function SubscriptionsPage({ initialCreate = false }: { initialCreate?: b
                         </div>
                         <div className="record-actions">
                           <Button variant="ghost" type="button" className="row-action"
+                            aria-label={`编辑订阅「${item.name}」`}
                             onClick={event => openForm({ kind: 'edit', subscription: item }, event.currentTarget)}>编辑</Button>
-                          <DeleteAction confirming={confirmDeleteId === item.id} onConfirming={value => setConfirmDeleteId(value ? item.id : null)}
+                          <DeleteAction label={`删除订阅「${item.name}」`} confirming={confirmDeleteId === item.id} onConfirming={value => setConfirmDeleteId(value ? item.id : null)}
                             onDelete={() => handleDelete(item.id, item.name)} />
                         </div>
                       </motion.li>
@@ -240,6 +253,8 @@ export function SubscriptionsPage({ initialCreate = false }: { initialCreate?: b
                 onAction={event => openForm({ kind: 'create' }, event.currentTarget)} />
             )}
           </section>
+          <GmailDiscovery hidden={Boolean(form)} accepted={acceptedSuggestions}
+            onReview={(item, button) => openForm({ kind: 'create', suggestion: item }, button)} />
         </div>
         <aside
           ref={statementRef}

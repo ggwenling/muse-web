@@ -4,7 +4,7 @@
     --safe-right: env(safe-area-inset-right, 0px);
     --safe-bottom: env(safe-area-inset-bottom, 0px);
     --safe-left: env(safe-area-inset-left, 0px);
-    --shell-unit: clamp(0.84px, 100vw / 384, 1.2px);
+    --shell-unit: clamp(0.84px, 100dvw / 384, 1.2px);
     --shell-unit: clamp(0.84px, 100cqi / 384, 1.2px);
     min-height: 100vh;
     min-height: 100svh;
@@ -43,9 +43,9 @@
   box-shadow:
     inset 0 1px 0 rgb(239 237 233 / 0.09),
     0 10px 26px rgb(10 9 8 / 0.5);
-  font-family: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  font-family: var(--font-ui);
 }
-.muse-nav ul { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.muse-nav ul { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
 .muse-tab {
   position: relative;
   isolation: isolate;
@@ -64,12 +64,15 @@
   font-weight: 400;
   line-height: 1.3;
   color: var(--nav-muted, #a8a49e);
+  text-decoration: none;
+  cursor: pointer;
   transition: color 180ms cubic-bezier(0.22, 1, 0.36, 1), background-color 180ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 .muse-tab-pill {
   position: absolute;
   inset: 0;
   z-index: -1;
+  border: 1px solid transparent;
   border-radius: inherit;
   background: var(--nav-active, #2b2925);
   box-shadow: inset 0 1px 0 rgb(239 237 233 / 0.11);
@@ -95,11 +98,20 @@
     border-width: 0 1px 0 0;
     border-radius: 0;
   }
-  .muse-nav ul { width: 100%; margin-block: auto; grid-template-columns: 1fr; gap: .2rem; }
+  .muse-nav ul { width: 100%; margin-block: auto; grid-auto-flow: row; gap: .2rem; }
   .muse-tab { width: calc(100% - .25rem); min-height: 44px; }
 }
 
-.muse-shell button {
+.muse-shell :is(button, a.muse-tab) {
   touch-action: manipulation;
   -webkit-tap-highlight-color: rgb(var(--foreground) / 0.14);
+}
+
+@media (forced-colors: active) {
+  .muse-tab-pill {
+    border: 2px solid Highlight;
+  }
+  .muse-tab[aria-current] {
+    color: Highlight;
+  }
 }

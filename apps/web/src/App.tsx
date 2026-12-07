@@ -1,18 +1,83 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentType, type KeyboardEvent } from 'react'
+import {
+  Component,
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentType,
+  type KeyboardEvent,
+  type MouseEvent,
+  type ReactNode,
+} from 'react'
 import { LayoutGroup, motion } from 'motion/react'
 import {
   CalendarIcon,
   CheckSquareIcon,
   HomeIcon,
   LayersIcon,
+  TargetIcon,
+  WalletIcon,
 } from '@/components/icons'
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { Button } from '@/components/ui/button'
 import { SPRING_CONTROL, SPRING_PILL, useSafeReducedMotion, VIEW_TRANSITION } from '@/lib/motion'
 import { HomePage, type HomeNavigateTarget } from '@/pages/HomePage'
+import LedgerPage from '@/pages/LedgerPage'
 import { SchedulePage } from '@/pages/SchedulePage'
 import { SubscriptionsPage } from '@/pages/SubscriptionsPage'
 import { TodosPage } from '@/pages/TodosPage'
 
-type PageId = 'home' | 'subscriptions' | 'todos' | 'schedule'
+interface RouteErrorBoundaryProps {
+  title: string
+  onRetry: () => void
+  children: ReactNode
+}
+
+interface RouteErrorBoundaryState {
+  failed: boolean
+}
+
+class RouteErrorBoundary extends Component<RouteErrorBoundaryProps, RouteErrorBoundaryState> {
+  state: RouteErrorBoundaryState = { failed: false }
+
+  static getDerivedStateFromError(): RouteErrorBoundaryState {
+    return { failed: true }
+  }
+
+  componentWillUnmount() {
+    if (this.state.failed) this.props.onRetry()
+  }
+
+  handleRetry = () => {
+    this.setState({ failed: false })
+    this.props.onRetry()
+  }
+
+  render() {
+    if (this.state.failed) {
+      return (
+        <div className="module-page module-goals">
+          <header className="module-head">
+            <h1 className="page-title">{this.props.title}</h1>
+          </header>
+          <Alert variant="destructive" className="mt-6 bg-card">
+            <AlertTitle>加载失败</AlertTitle>
+            <AlertDescription>页面加载失败，请重试。</AlertDescription>
+            <Button type="button" onClick={this.handleRetry} className="mt-3 min-h-11">重试</Button>
+          </Alert>
+        </div>
+      )
+    }
+    return this.props.children
+  }
+}
+
+type PageId = 'home' | 'subscriptions' | 'todos' | 'schedule' | 'ledger' | 'goals'
+type View = PageId | HomeNavigateTarget
 
 type IconComponent = ComponentType<{ width?: number; height?: number; className?: string }>
 
@@ -21,6 +86,8 @@ const pages: { id: PageId; name: string; Icon: IconComponent }[] = [
   { id: 'subscriptions', name: '订阅', Icon: LayersIcon },
   { id: 'todos', name: '待办', Icon: CheckSquareIcon },
   { id: 'schedule', name: '日程', Icon: CalendarIcon },
+  { id: 'ledger', name: '记账', Icon: WalletIcon },
+  { id: 'goals', name: '目标', Icon: TargetIcon },
 ]
 
 const pageOrder: Record<PageId, number> = {
@@ -28,6 +95,8 @@ const pageOrder: Record<PageId, number> = {
   subscriptions: 1,
   todos: 2,
   schedule: 3,
+  ledger: 4,
+  goals: 5,
 }
 
 const pageTitles: Record<PageId, string> = {
@@ -35,12 +104,18 @@ const pageTitles: Record<PageId, string> = {
   subscriptions: 'Muse Web · 订阅',
   todos: 'Muse Web · 待办',
   schedule: 'Muse Web · 日程',
+  ledger: 'Muse Web · 记账',
+  goals: 'Muse Web · 目标',
+}
+
+function tabHref(page: PageId): string {
+  return page === 'home' ? '/' : `/?tab=${page}`
 }
 
 function readPageFromUrl(): PageId {
   if (typeof window === 'undefined') return 'home'
   const tab = new URLSearchParams(window.location.search).get('tab')
-  return tab === 'subscriptions' || tab === 'todos' || tab === 'schedule' ? tab : 'home'
+  return pages.find(page => page.id === tab)?.id ?? 'home'
 }
 
 function writePageToUrl(page: PageId) {
@@ -51,13 +126,15 @@ function writePageToUrl(page: PageId) {
     const url = new URL(window.location.href)
     if (page === 'home') url.searchParams.delete('tab')
     else url.searchParams.set('tab', page)
+    if (page !== 'ledger') url.searchParams.delete('month')
+    if (page !== 'subscriptions') url.searchParams.delete('gmail')
     window.history.pushState({ page }, '', `${url.pathname}${url.search}${url.hash}`)
   } catch {
     // Ignore history restrictions in sandboxed iframes
   }
 }
 
-function viewToPage(view: 'home' | HomeNavigateTarget): PageId {
+function viewToPage(view: View): PageId {
   return view === 'add-subscription' ? 'subscriptions'
     : view === 'add-todo' ? 'todos'
     : view === 'add-reminder' ? 'schedule'
@@ -65,14 +142,16 @@ function viewToPage(view: 'home' | HomeNavigateTarget): PageId {
 }
 
 export default function App() {
-  const [view, setView] = useState<'home' | HomeNavigateTarget>(() => readPageFromUrl())
+  const [view, setView] = useState<View>(() => readPageFromUrl())
+  const [goalsRetryKey, setGoalsRetryKey] = useState(0)
   const page: PageId = viewToPage(view)
+  const GoalsPage = useMemo(() => lazy(() => import('@/pages/GoalsPage')), [goalsRetryKey])
 
   const reduced = useSafeReducedMotion()
   const prevPage = useRef<PageId>(page)
   const hasNavigated = useRef(false)
   const direction = useRef<1 | -1>(1)
-  const tabRefs = useRef<(HTMLButtonElement | null)[]>([])
+  const tabRefs = useRef<(HTMLAnchorElement | null)[]>([])
 
   if (prevPage.current !== page) {
     direction.current = pageOrder[page] >= pageOrder[prevPage.current] ? 1 : -1
@@ -80,7 +159,7 @@ export default function App() {
     hasNavigated.current = true
   }
 
-  const navigate = useCallback((next: 'home' | HomeNavigateTarget) => {
+  const navigate = useCallback((next: View) => {
     setView(next)
     writePageToUrl(viewToPage(next))
   }, [])
@@ -96,6 +175,7 @@ export default function App() {
   useEffect(() => {
     function onKeyDown(event: globalThis.KeyboardEvent) {
       if (event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
+        if (event.defaultPrevented || document.querySelector('dialog[open]')) return
         const index = Number(event.key) - 1
         if (index >= 0 && index < pages.length) {
           event.preventDefault()
@@ -115,6 +195,21 @@ export default function App() {
     document.title = pageTitles[page]
     document.querySelector('meta[name="theme-color"]')?.setAttribute('content', '#13110F')
   }, [page])
+
+  function handleNavClick(event: MouseEvent<HTMLAnchorElement>, id: PageId) {
+    if (
+      event.defaultPrevented ||
+      event.button !== 0 ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.shiftKey ||
+      event.altKey
+    ) {
+      return
+    }
+    event.preventDefault()
+    navigate(id)
+  }
 
   function handleNavKeyDown(event: KeyboardEvent<HTMLElement>, index: number) {
     let nextIndex = -1
@@ -157,14 +252,22 @@ export default function App() {
             <SubscriptionsPage initialCreate={view === 'add-subscription'} />
           ) : page === 'todos' ? (
             <TodosPage initialCreate={view === 'add-todo'} />
-          ) : (
+          ) : page === 'schedule' ? (
             <SchedulePage initialCreate={view === 'add-reminder'} />
+          ) : page === 'ledger' ? (
+            <LedgerPage />
+          ) : (
+            <RouteErrorBoundary title="目标" onRetry={() => setGoalsRetryKey(key => key + 1)}>
+              <Suspense fallback={<p className="p-4" role="status">加载目标中…</p>}>
+                <GoalsPage />
+              </Suspense>
+            </RouteErrorBoundary>
           )}
         </motion.div>
       </main>
       <LayoutGroup id="muse-nav">
         <nav
-          aria-label="主要导航"
+          aria-label="主要"
           className="muse-nav"
         >
           <ul>
@@ -172,11 +275,11 @@ export default function App() {
               const active = page === id
               return (
                 <li key={id}>
-                  <button
+                  <a
                     ref={node => { tabRefs.current[index] = node }}
-                    type="button"
+                    href={tabHref(id)}
                     aria-current={active ? 'page' : undefined}
-                    onClick={() => navigate(id)}
+                    onClick={event => handleNavClick(event, id)}
                     onKeyDown={event => handleNavKeyDown(event, index)}
                     className="muse-tab"
                   >
@@ -196,7 +299,7 @@ export default function App() {
                       <Icon width={20} height={20} />
                     </motion.span>
                     <span className="muse-tab-label">{name}</span>
-                  </button>
+                  </a>
                 </li>
               )
             })}

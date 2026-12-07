@@ -2,7 +2,7 @@
   color-scheme: dark;
   --font-body: 'IBM Plex Sans', 'PingFang SC', 'Noto Sans SC', 'Hiragino Sans GB', 'Microsoft YaHei', system-ui, sans-serif;
   --font-display: Georgia, 'Songti SC', 'SimSun', serif;
-  --font-ui: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  --font-ui: 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', system-ui, sans-serif;
   --background: 19 17 15;
   --card: 30 28 25;
   --foreground: 239 237 233;

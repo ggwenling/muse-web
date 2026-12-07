@@ -167,9 +167,10 @@
   .module-page .entry-input,
   .module-page .date-control input {
     @apply w-full min-w-0 max-w-full shadow-none;
-    height: var(--field-height);
-    min-height: var(--field-height);
-    border-color: rgb(var(--border));
+    height: auto;
+    min-block-size: var(--field-height);
+    padding-block: 0.375rem;
+    border-color: rgb(var(--input));
     border-radius: calc(9 * var(--u));
     font-size: var(--field-font);
   }
@@ -201,6 +202,7 @@
     position: absolute;
     inset: 0;
     z-index: -1;
+    border: 1px solid transparent;
     border-radius: inherit;
     background-color: rgb(var(--primary));
     box-shadow: 0 2px 6px rgb(10 9 8 / 0.25);
@@ -348,7 +350,7 @@
   scroll-margin-block: 1rem calc(6rem + env(safe-area-inset-bottom));
 }
 .subscription-options [role="option"] { min-height: 2.75rem; }
-.subscription-options[data-state] { animation: none; }
+body .subscription-options[data-state] { animation: none; }
 @media (max-width: 48rem) {
   .muse-shell .module-page .module-add {
     min-height: max(44px, var(--shortcut-height));
@@ -361,10 +363,10 @@
     --submit-height: 44px;
     --shortcut-height: 44px;
   }
-  .module-page :is(input, [role="combobox"]) { font-size: max(1rem, 16px); }
+  .module-page :is(input, select, textarea, [role="combobox"]) { font-size: max(1rem, 16px); }
   .module-page :is(.module-add, .module-empty button), .module-page .choice-group > button { min-height: 44px; }
 }
-.module-page :is(button, input, [role="combobox"]):focus-visible {
+.module-page :is(button, input, select, textarea, summary, [role="combobox"]):focus-visible {
   outline: 2px solid rgb(var(--ring));
   outline-offset: 2px;
   transition: none;
@@ -438,7 +440,7 @@
   .module-page:is(.module-todos, .module-schedule) .module-empty-icon { grid-area: icon; }
   .module-page:is(.module-todos, .module-schedule) .module-empty p { grid-area: title; margin-top: 0; }
   .module-page:is(.module-todos, .module-schedule) .module-empty button { grid-area: action; justify-content: start; }
-  .module-page.module-todos .entry-panel { padding-block: 14px; }
+  .module-page.module-todos .entry-panel:not(.compose-form) { padding-block: 14px; }
 }
 
 @media (orientation: landscape) and (max-height: 32rem) and (pointer: coarse) {
@@ -480,6 +482,7 @@
   background: rgb(var(--card));
   color: rgb(var(--foreground));
   overflow: auto;
+  scrollbar-gutter: stable;
   overscroll-behavior: contain;
   scroll-padding-block: 1rem;
   box-shadow: 0 14px 40px rgb(10 9 8 / .48);
@@ -494,6 +497,7 @@
 .module-page .compose-form {
   margin: 0;
   border: 0;
+  border-radius: 0;
   padding: clamp(1rem, 4vw, 1.5rem);
 }
 
@@ -508,4 +512,25 @@
 .compose-header h2 { font-size: 1.25rem; font-weight: 500; line-height: 1.35; }
 .compose-header h2:focus { outline: none; }
 .compose-header .compose-close { min-width: 44px; min-height: 44px; border-radius: 999px; }
-.module-page .compose-dialog :is(button, input) { scroll-margin-block: .5rem; }
+.module-page .compose-dialog :is(button, input, select, textarea) { scroll-margin-block: .5rem; }
+
+@media (forced-colors: active) {
+  .choice-thumb {
+    border: 2px solid Highlight;
+  }
+  .choice-group > button[aria-pressed="true"] {
+    color: Highlight;
+  }
+  .module-page .task-toggle::before {
+    border: 1.5px solid CanvasText;
+  }
+  .module-page .task-toggle[data-state="checked"]::before {
+    border: 2px solid Highlight;
+    background-color: Highlight;
+    forced-color-adjust: none;
+  }
+  .module-page .task-toggle[data-state="checked"] > span {
+    color: HighlightText;
+    forced-color-adjust: none;
+  }
+}

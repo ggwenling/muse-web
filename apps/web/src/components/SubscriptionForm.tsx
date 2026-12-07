@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { LayoutGroup, motion } from 'motion/react'
-import type { Subscription, SubscriptionCategory } from '@muse/shared'
+import type { SubscriptionCategory } from '@muse/shared'
 import { Button } from '@/components/ui/button'
 import { DateInput } from '@/components/DateInput'
 import { Card } from '@/components/ui/card'
@@ -22,7 +22,7 @@ const currencies = ['CNY', 'USD', 'JPY', 'HKD', 'EUR', 'GBP']
 export interface SubscriptionFormValues extends SubscriptionInput {}
 
 interface SubscriptionFormProps {
-  initial?: Subscription
+  initial?: SubscriptionInput
   heading: string
   submitLabel: string
   onSubmit: (values: SubscriptionInput) => Promise<void>
@@ -43,6 +43,7 @@ export function SubscriptionForm({ initial, heading, submitLabel, onSubmit, onCa
   const [submitting, setSubmitting] = useState(false)
   const [submitError, setSubmitError] = useState('')
   const reduced = useSafeReducedMotion()
+  const currencyOptions = initial && !currencies.includes(initial.currency) ? [...currencies, initial.currency] : currencies
 
   const formRef = useRef<HTMLFormElement>(null)
   const headingRef = useRef<HTMLHeadingElement>(null)
@@ -128,14 +129,21 @@ export function SubscriptionForm({ initial, heading, submitLabel, onSubmit, onCa
   return (
     <motion.section
       aria-label={heading}
-      initial={reduced ? { opacity: 0 } : { opacity: 0, y: 10, filter: 'blur(3px)' }}
-      animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+      initial={reduced ? { opacity: 0 } : { opacity: 0, y: 10 }}
+      animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.24, ease: EASE_OUT_EXPO }}
       onKeyDown={(event: KeyboardEvent<HTMLElement>) => {
-        if (event.key === 'Escape' && !submitting) {
-          event.preventDefault()
-          onCancel()
+        if (
+          event.key !== 'Escape' ||
+          submitting ||
+          event.defaultPrevented ||
+          event.nativeEvent.isComposing ||
+          event.keyCode === 229
+        ) {
+          return
         }
+        event.preventDefault()
+        onCancel()
       }}
     >
       <Card className="sub-editor">
@@ -218,7 +226,7 @@ export function SubscriptionForm({ initial, heading, submitLabel, onSubmit, onCa
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent className="subscription-options">
-                  {currencies.map(code => (
+                  {currencyOptions.map(code => (
                     <SelectItem key={code} value={code}>
                       {code}
                     </SelectItem>

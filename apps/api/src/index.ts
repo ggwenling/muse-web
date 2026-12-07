@@ -1,12 +1,14 @@
 import { fileURLToPath } from 'node:url'
-import express, { type ErrorRequestHandler } from 'express'
+import express, { Router, type ErrorRequestHandler } from 'express'
 import { createStore, type Store } from './db.js'
 import { HttpError } from './http-error.js'
 import { startReminderScan } from './jobs/reminder-scan.js'
-import { createDashboardRouter } from './routes/dashboard.js'
-import { createRemindersRouter } from './routes/reminders.js'
-import { createSubscriptionsRouter } from './routes/subscriptions.js'
-import { createTodosRouter } from './routes/todos.js'
+import { registerDashboardRoutes } from './routes/dashboard.js'
+import { registerGoalsRoutes } from './routes/goals.js'
+import { registerLedgerRoutes } from './routes/ledger.js'
+import { registerRemindersRoutes } from './routes/reminders.js'
+import { registerSubscriptionsRoutes } from './routes/subscriptions.js'
+import { registerTodosRoutes } from './routes/todos.js'
 import { createMonthlyTotal } from './services/monthly-total.js'
 
 interface AppOptions {
@@ -27,10 +29,33 @@ export function createApp({
   app.get('/api/health', (_request, response) => {
     response.json({ status: 'ok' })
   })
-  app.use('/api/subscriptions', createSubscriptionsRouter(store, monthlyTotal))
-  app.use('/api/todos', createTodosRouter(store))
-  app.use('/api/reminders', createRemindersRouter(store))
-  app.use('/api/dashboard', createDashboardRouter(store, monthlyTotal, now))
+  const subscriptions = Router()
+  registerSubscriptionsRoutes(subscriptions, store, monthlyTotal)
+  app.use('/api/subscriptions', subscriptions)
+  const todos = Router()
+  todos.param('id', (_request, _response, next, id: string) => {
+    next(id.includes('\0') ? new HttpError(404, 'Todo not found') : undefined)
+  })
+  registerTodosRoutes(todos, store)
+  app.use('/api/todos', todos)
+  const reminders = Router()
+  registerRemindersRoutes(reminders, store)
+  app.use('/api/reminders', reminders)
+  const dashboard = Router()
+  registerDashboardRoutes(dashboard, store, monthlyTotal, now)
+  app.use('/api/dashboard', dashboard)
+  const ledger = Router()
+  registerLedgerRoutes(ledger, store, fetchRates)
+  app.use('/api/ledger', (_request, response, next) => {
+    response.set('Cache-Control', 'no-store')
+    next()
+  }, ledger)
+  const goals = Router()
+  registerGoalsRoutes(goals, store)
+  app.use('/api/goals', (_request, response, next) => {
+    response.set('Cache-Control', 'no-store')
+    next()
+  }, goals)
   app.use('/api', (_request, response) => {
     response.status(404).json({ error: 'API endpoint not found' })
   })

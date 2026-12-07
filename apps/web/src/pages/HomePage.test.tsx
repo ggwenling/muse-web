@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, test, vi } from 'vitest'
 import type { DashboardData } from '@/lib/api'
@@ -16,7 +16,9 @@ const dashboard: DashboardData = {
   monthlyTotalCNY: 288.5, monthlyTotalComplete: true,
 }
 const resources: Record<string, unknown> = {
+  '/auth/session': null,
   '/api/dashboard': dashboard,
+  '/api/ledger/latest-expense': { entry: null },
   '/api/subscriptions': [subscription, { ...subscription, id: 's2', status: 'cancelled' }],
   '/api/todos': [
     todayTodo,
@@ -53,6 +55,7 @@ test('renders real counts and spend, then switches the overview to this week', a
   const user = userEvent.setup()
   render(<HomePage onNavigate={() => {}} />)
   const overview = screen.getByRole('region', { name: '今日概览' })
+  expect(overview.querySelector('.home-metrics')?.hasAttribute('aria-live')).toBe(false)
   expect(await within(overview).findByRole('button', { name: '1 未完成待办' })).toBeTruthy()
   expect(within(overview).getByRole('button', { name: '1 待处理提醒' })).toBeTruthy()
   expect(within(overview).getByRole('button', { name: '1 生效订阅' })).toBeTruthy()
@@ -85,6 +88,26 @@ test('overview rows and the date menu navigate to the corresponding modules', as
   expect(onNavigate).toHaveBeenLastCalledWith('subscriptions')
 })
 
+test('shows the latest expense before the dashboard finishes loading and opens the ledger', async () => {
+  const fetchMock = mockHome()
+  const normalFetch = fetchMock.getMockImplementation()!
+  fetchMock.mockImplementation((input, init) => {
+    if (input === '/api/dashboard') return new Promise(() => {})
+    if (input === '/api/ledger/latest-expense') return Promise.resolve(Response.json({
+      entry: { id: 'e1', type: 'expense', amount: 12.345, currency: 'KWD', date: '2026-12-06' },
+    }))
+    return normalFetch(input, init)
+  })
+  const onNavigate = vi.fn()
+  const user = userEvent.setup()
+  render(<HomePage onNavigate={onNavigate} />)
+
+  const expense = await screen.findByRole('button', { name: /最近一笔支出.*KWD 12\.345.*12月6日/ })
+  expect(screen.getByRole('status').textContent).toBe('正在加载今日概览…')
+  await user.click(expense)
+  expect(onNavigate).toHaveBeenCalledWith('ledger')
+})
+
 test('shows an upcoming renewal after its reminder day without opening the date menu', async () => {
   const renewal = { ...subscription, renewalDate: '2026-12-09' }
   mockHome({
@@ -109,6 +132,29 @@ test('matches the reference empty state with zeros', async () => {
   expect(screen.getByText('0 个生效订阅')).toBeTruthy()
 })
 
+test('opens the signed-in account from the avatar and submits logout to the Worker', async () => {
+  mockHome({ '/auth/session': { email: 'owner@example.test' } })
+  const user = userEvent.setup()
+  render(<HomePage onNavigate={() => {}} />)
+
+  const avatar = await screen.findByRole('button', { name: '账号' })
+  expect(screen.queryByText('owner@example.test')).toBeNull()
+  avatar.focus()
+  await user.keyboard('{Enter}')
+  expect(avatar.getAttribute('aria-expanded')).toBe('true')
+  expect(screen.getByText('owner@example.test')).toBeTruthy()
+  await user.tab()
+  const logout = screen.getByRole('button', { name: '退出登录' })
+  expect(document.activeElement).toBe(logout)
+  const form = logout.closest('form')
+  expect(form?.getAttribute('action')).toBe('/auth/logout')
+  expect(form?.getAttribute('method')).toBe('post')
+  await user.keyboard('{Escape}')
+  expect(avatar.getAttribute('aria-expanded')).toBe('false')
+  expect(document.activeElement).toBe(avatar)
+  expect(screen.queryByRole('button', { name: '退出登录' })).toBeNull()
+})
+
 test('closes the creation panel on Escape and returns focus to its trigger', async () => {
   mockHome()
   const user = userEvent.setup()
@@ -129,12 +175,67 @@ test('closes the creation panel on Escape and returns focus to its trigger', asy
 test('shows an error and retry when loading fails', async () => {
   vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('network down'))
   render(<HomePage onNavigate={() => {}} />)
-  expect(await screen.findByRole('alert')).toBeTruthy()
+  const alert = await screen.findByRole('alert')
+  expect(alert).toBeTruthy()
+  expect(alert.parentElement?.classList.contains('home-error')).toBe(true)
   expect(screen.getByRole('button', { name: '重试' })).toBeTruthy()
+})
+
+test('focuses the last menu item when pressing ArrowUp immediately after opening a disclosure', async () => {
+  mockHome()
+  const user = userEvent.setup()
+  render(<HomePage onNavigate={() => {}} />)
+  await screen.findByRole('button', { name: '1 未完成待办' })
+
+  const createTrigger = screen.getByRole('button', { name: '新建' })
+  await user.click(createTrigger)
+  await user.keyboard('{ArrowUp}')
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: '添加提醒' }))
+  await user.keyboard('{Escape}')
+
+  const dateTrigger = screen.getByRole('button', { name: /12月7日.*星期一/ })
+  await user.click(dateTrigger)
+  await user.keyboard('{ArrowUp}')
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: '7 天内有 1 笔续费' }))
 })
 
 test('notes that the monthly total is incomplete when exchange rates are missing', async () => {
   mockHome({ '/api/dashboard': { ...dashboard, monthlyTotalComplete: false } })
   render(<HomePage onNavigate={() => {}} />)
   await waitFor(() => expect(screen.getByText(/汇率暂不可用/)).toBeTruthy())
+})
+
+test('keeps the account menu mounted during pointer interaction when blur has null relatedTarget', async () => {
+  mockHome({ '/auth/session': { email: 'owner@example.test' } })
+  const user = userEvent.setup()
+  render(<HomePage onNavigate={() => {}} />)
+  const avatar = await screen.findByRole('button', { name: '账号' })
+  await user.click(avatar)
+
+  const logout = screen.getByRole('button', { name: '退出登录' })
+  fireEvent.pointerDown(logout)
+  fireEvent.mouseDown(logout)
+  fireEvent.blur(avatar, { relatedTarget: null })
+  expect(avatar.getAttribute('aria-expanded')).toBe('true')
+  expect(screen.getByRole('button', { name: '退出登录' })).toBeTruthy()
+  fireEvent.mouseUp(window)
+  fireEvent.pointerUp(window)
+
+  const email = screen.getByText('owner@example.test')
+  fireEvent.pointerDown(email)
+  fireEvent.mouseDown(email)
+  fireEvent.blur(avatar, { relatedTarget: null })
+  expect(avatar.getAttribute('aria-expanded')).toBe('true')
+  expect(screen.getByText('owner@example.test')).toBeTruthy()
+  fireEvent.mouseUp(window)
+  fireEvent.pointerUp(window)
+
+  fireEvent.pointerDown(document.body)
+  expect(avatar.getAttribute('aria-expanded')).toBe('false')
+
+  // Opening via pointer click must not leave pointerInside stuck true on subsequent non-pointer blur.
+  await user.click(avatar)
+  expect(avatar.getAttribute('aria-expanded')).toBe('true')
+  fireEvent.blur(avatar, { relatedTarget: null })
+  expect(avatar.getAttribute('aria-expanded')).toBe('false')
 })
