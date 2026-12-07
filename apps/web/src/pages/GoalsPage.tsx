@@ -13,6 +13,7 @@ import { deleteGoal, deleteMilestone, listGoals, saveGoal, saveMilestone } from 
 import '@/goals.css'
 
 type Editor = { kind: 'goal'; record?: GoalRecord } | { kind: 'milestone'; goalId: string; record?: Milestone }
+type FormError = { field?: 'title'; message: string }
 
 function GoalProgress({ title, progress }: { title: string; progress: number }) {
   return (
@@ -29,11 +30,12 @@ export default function GoalsPage() {
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [editor, setEditor] = useState<{ target: Editor; key: number; open: boolean } | null>(null)
-  const [formError, setFormError] = useState('')
+  const [formError, setFormError] = useState<FormError | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [confirmation, setConfirmation] = useState<string | null>(null)
   const addButton = useRef<HTMLButtonElement>(null)
+  const titleField = useRef<HTMLInputElement>(null)
 
   const load = useCallback(async (signal?: AbortSignal, afterWrite = false) => {
     try {
@@ -58,10 +60,25 @@ export default function GoalsPage() {
     return () => controller.abort()
   }, [load])
 
+  useEffect(() => {
+    function onKeyDown(event: globalThis.KeyboardEvent) {
+      if (loading || error || deleting || editor?.open || event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || event.isComposing || document.querySelector('dialog[open]')) return
+      if (event.key !== 'n' && event.key !== 'N') return
+      const active = event.target as HTMLElement | null
+      if (active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA' || active.tagName === 'SELECT' || active.isContentEditable)) return
+      event.preventDefault()
+      setConfirmation(null)
+      setFormError(null)
+      setEditor(current => ({ target: { kind: 'goal' }, key: (current?.key ?? 0) + 1, open: true }))
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [loading, error, deleting, editor?.open])
+
   function openEditor(event: MouseEvent<HTMLButtonElement>, target: Editor) {
     event.currentTarget.focus({ preventScroll: true })
     setConfirmation(null)
-    setFormError('')
+    setFormError(null)
     setEditor(current => ({ target, key: (current?.key ?? 0) + 1, open: true }))
   }
 
@@ -77,12 +94,13 @@ export default function GoalsPage() {
     const title = String(form.get('title') ?? '').trim()
     const dueDate = String(form.get('dueDate') ?? '') || null
     if (!title) {
-      setFormError('请填写标题')
+      setFormError({ field: 'title', message: '请填写标题' })
+      titleField.current?.focus()
       return
     }
 
     const label = target.kind === 'goal' ? '目标' : '里程碑'
-    setFormError('')
+    setFormError(null)
     setSubmitting(true)
     try {
       if (target.kind === 'goal') {
@@ -95,7 +113,7 @@ export default function GoalsPage() {
       dismissEditor()
       setNotice(`已${target.record ? '更新' : '添加'}${label}`)
     } catch (cause) {
-      setFormError(cause instanceof ApiError ? cause.message : '保存失败，请重试')
+      setFormError({ message: cause instanceof ApiError ? cause.message : '保存失败，请重试' })
     } finally {
       setSubmitting(false)
     }
@@ -116,6 +134,8 @@ export default function GoalsPage() {
 
   const target = editor?.target
   const editLabel = target?.kind === 'milestone' ? '里程碑' : '目标'
+  const dialogTitle = target ? (target.record ? `编辑${editLabel}` : target.kind === 'goal' ? '新建目标' : '添加里程碑') : ''
+  const invalidTitle = formError?.field === 'title'
 
   return (
     <ModulePage kind="goals" title="目标" loading={loading} error={error} notice={notice}
@@ -179,14 +199,19 @@ export default function GoalsPage() {
       </section>
       {editor && target && (
         <ComposeDialog open={editor.open}
-          title={target.record ? `编辑${editLabel}` : target.kind === 'goal' ? '新建目标' : '添加里程碑'}
+          title={dialogTitle}
           fallbackFocus={addButton} onDismiss={dismissEditor} submitting={submitting} onSubmit={submit}
           submitLabel={target.record ? '保存' : '添加'} submittingLabel={target.record ? '保存中…' : '添加中…'}
           closeLabel="关闭编辑窗口">
           <fieldset key={editor.key} disabled={submitting} className="goals-fields">
+            <legend className="sr-only">{dialogTitle}</legend>
             <div className="entry-field">
               <Label htmlFor="goals-title">标题</Label>
-              <Input id="goals-title" name="title" defaultValue={target.record?.title} required className="entry-input" />
+              <Input ref={titleField} id="goals-title" name="title" autoComplete="off"
+                defaultValue={target.record?.title} required
+                aria-invalid={invalidTitle} aria-describedby={invalidTitle ? 'goals-form-error' : undefined}
+                onChange={() => { if (invalidTitle) setFormError(null) }}
+                className="entry-input" />
             </div>
             <div className="entry-field">
               <Label htmlFor="goals-date">截止日期</Label>
@@ -196,12 +221,12 @@ export default function GoalsPage() {
             {target.kind === 'milestone' && (
               <div className="entry-field">
                 <Label htmlFor="goals-progress">完成进度（%）</Label>
-                <Input id="goals-progress" name="progress" type="number" inputMode="numeric" min="0" max="100" step="1"
+                <Input id="goals-progress" name="progress" type="number" inputMode="numeric" autoComplete="off" min="0" max="100" step="1"
                   required defaultValue={target.record?.progress ?? 0} className="entry-input" />
               </div>
             )}
           </fieldset>
-          {formError && <p role="alert" className="mt-2 text-sm text-destructive">{formError}</p>}
+          {formError && <p id="goals-form-error" role="alert" className="mt-2 text-sm text-destructive">{formError.message}</p>}
         </ComposeDialog>
       )}
     </ModulePage>

@@ -60,6 +60,29 @@
   cursor: pointer;
 }
 
+.ledger-categories::details-content {
+  interpolate-size: allow-keywords;
+  overflow: clip;
+  contain: layout;
+}
+
+.ledger-categories[open]::details-content {
+  overflow-clip-margin: 4px;
+}
+
+.ledger-categories:not([open])::details-content {
+  block-size: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ledger-categories::details-content {
+    transition-property: block-size, content-visibility, display;
+    transition-duration: var(--dur-standard, 240ms);
+    transition-timing-function: var(--ease-expo-out, cubic-bezier(0.16, 1, 0.3, 1));
+    transition-behavior: allow-discrete;
+  }
+}
+
 .ledger-categories > .record-list { margin: .5rem 0; }
 .ledger-categories > button { margin-top: .5rem; }
 .ledger-category {
@@ -83,11 +106,36 @@
 }
 
 .module-page .ledger-form-fields .entry-input {
-  min-height: 44px;
-  border: 1px solid rgb(var(--border));
+  min-block-size: 44px;
+  border: 1px solid rgb(var(--input));
   background-color: rgb(var(--background));
+  color: rgb(var(--foreground));
   padding: .375rem .75rem;
 }
-.module-page .ledger-form-fields textarea { height: auto; resize: vertical; }
-.ledger-archive { display: flex; gap: .5rem; align-items: center; min-height: 44px; }
+.module-page .ledger-form-fields select.entry-input {
+  color: rgb(var(--foreground));
+  background-color: rgb(var(--background));
+}
+.module-page .ledger-form-fields select.entry-input option {
+  background-color: rgb(var(--card));
+  color: rgb(var(--foreground));
+}
+.module-page .ledger-form-fields textarea.entry-input,
+.module-page .ledger-form-fields textarea,
+.module-page .ledger-form textarea,
+#ledger-note {
+  field-sizing: content;
+  height: auto;
+  min-block-size: 2lh;
+  max-block-size: 8lh;
+  resize: vertical;
+}
+.module-page .ledger-archive,
+.ledger-archive {
+  display: flex;
+  gap: .5rem;
+  align-items: center;
+  min-height: 44px;
+  cursor: pointer;
+}
 .ledger-archive input { width: 1.25rem; height: 1.25rem; accent-color: rgb(var(--primary)); }

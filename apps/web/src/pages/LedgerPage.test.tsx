@@ -24,11 +24,13 @@ function mockFetch(handler: (path: string, init?: RequestInit) => unknown) {
 }
 
 beforeEach(() => {
+  window.history.replaceState(null, '', '/')
   vi.setSystemTime(new Date('2026-12-05T18:00:00Z'))
 })
 
 afterEach(() => {
   cleanup()
+  window.history.replaceState(null, '', '/')
   vi.restoreAllMocks()
   vi.useRealTimers()
 })
@@ -170,4 +172,187 @@ test('edits and then deletes an entry only after confirmation', async () => {
   await user.click(screen.getByRole('button', { name: '确认删除' }))
   await waitFor(() => expect(screen.queryByText('晚饭')).toBeNull())
   expect(await screen.findByText('本月暂无账目')).toBeTruthy()
+})
+
+test('allows manual month input editing with intermediate values and reverts invalid input on blur', async () => {
+  // Simulate Firefox desktop / macOS Safari fallback where <input type="month"> falls back to text.
+  const originalType = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'type')!
+  vi.spyOn(HTMLInputElement.prototype, 'type', 'set').mockImplementation(function (this: HTMLInputElement, value: string) {
+    originalType.set!.call(this, value === 'month' ? 'text' : value)
+  })
+
+  const requestedMonths: string[] = []
+  mockFetch(path => {
+    if (path === '/api/ledger/categories') return [food]
+    if (path.startsWith('/api/ledger/months/')) {
+      const month = path.slice('/api/ledger/months/'.length)
+      requestedMonths.push(month)
+      if (month === '2026-12') return { ...empty, entries: [entry], missingCurrencies: ['KWD'] }
+      if (month === '2026-11') return empty
+    }
+    throw new Error(`Unexpected request: ${path}`)
+  })
+
+  render(<LedgerPage />)
+  expect(await screen.findByText('午饭')).toBeTruthy()
+
+  const monthInput = screen.getByLabelText('月份') as HTMLInputElement
+  expect(monthInput.value).toBe('2026-12')
+
+  fireEvent.change(monthInput, { target: { value: '2026-1' } })
+  expect(monthInput.value).toBe('2026-1')
+  expect(requestedMonths).toEqual(['2026-12'])
+
+  fireEvent.blur(monthInput)
+  expect(monthInput.value).toBe('2026-12')
+
+  fireEvent.change(monthInput, { target: { value: '2026-1' } })
+  fireEvent.keyDown(monthInput, { key: 'Enter', isComposing: true })
+  expect(monthInput.value).toBe('2026-1')
+
+  fireEvent.keyDown(monthInput, { key: 'Enter', keyCode: 229 })
+  expect(monthInput.value).toBe('2026-1')
+
+  fireEvent.keyDown(monthInput, { key: 'Enter' })
+  expect(monthInput.value).toBe('2026-12')
+
+  fireEvent.change(monthInput, { target: { value: '2026-1' } })
+  fireEvent.change(monthInput, { target: { value: '2026-11' } })
+  expect(await screen.findByText('本月暂无账目')).toBeTruthy()
+  expect(monthInput.value).toBe('2026-11')
+  expect(requestedMonths).toEqual(['2026-12', '2026-11'])
+})
+
+test('retries both categories and monthly entries when recovering from an initial load error', async () => {
+  let fail = true
+  mockFetch(path => {
+    if (fail) throw new Error('offline')
+    if (path === '/api/ledger/categories') return [food]
+    if (path === '/api/ledger/months/2026-12') return { ...empty, entries: [entry], missingCurrencies: ['KWD'] }
+    throw new Error(`Unexpected request: ${path}`)
+  })
+
+  const user = userEvent.setup()
+  render(<LedgerPage />)
+  expect(await screen.findByRole('alert')).toBeTruthy()
+
+  fail = false
+  await user.click(screen.getByRole('button', { name: '重试' }))
+  expect(await screen.findByText('午饭')).toBeTruthy()
+  expect(screen.queryByRole('button', { name: '重试账目' })).toBeNull()
+})
+
+test('initializes month from URL query and syncs changes while preserving other query params', async () => {
+  window.history.replaceState(null, '', '/?tab=ledger&month=2026-10')
+  const requestedMonths: string[] = []
+  mockFetch(path => {
+    if (path === '/api/ledger/categories') return [food]
+    if (path.startsWith('/api/ledger/months/')) {
+      requestedMonths.push(path.slice('/api/ledger/months/'.length))
+      return empty
+    }
+    throw new Error(`Unexpected request: ${path}`)
+  })
+
+  const user = userEvent.setup()
+  render(<LedgerPage />)
+  expect(await screen.findByText('本月暂无账目')).toBeTruthy()
+  expect(screen.getByLabelText('月份')).toHaveProperty('value', '2026-10')
+  expect(requestedMonths).toEqual(['2026-10'])
+
+  await user.click(screen.getByRole('button', { name: '上个月' }))
+  await waitFor(() => expect(requestedMonths).toEqual(['2026-10', '2026-09']))
+  const params = new URLSearchParams(window.location.search)
+  expect(params.get('month')).toBe('2026-09')
+  expect(params.get('tab')).toBe('ledger')
+})
+
+test('opens the appropriate compose dialog with N shortcut and ignores it in unsafe contexts', async () => {
+  let fail = true
+  let categories: LedgerCategory[] = [food]
+  mockFetch(path => {
+    if (fail) throw new Error('offline')
+    if (path === '/api/ledger/categories') return categories
+    if (path === '/api/ledger/months/2026-12') return empty
+    throw new Error(`Unexpected request: ${path}`)
+  })
+
+  const user = userEvent.setup()
+  render(<LedgerPage />)
+  expect(await screen.findByRole('alert')).toBeTruthy()
+  await user.keyboard('n')
+  expect(screen.queryByRole('dialog')).toBeNull()
+
+  fail = false
+  await user.click(screen.getByRole('button', { name: '重试' }))
+  expect(await screen.findByText('本月暂无账目')).toBeTruthy()
+
+  const monthInput = screen.getByLabelText('月份')
+  monthInput.focus()
+  await user.keyboard('n')
+  expect(screen.queryByRole('dialog')).toBeNull()
+
+  monthInput.blur()
+  fireEvent.keyDown(window, { key: 'n', ctrlKey: true })
+  expect(screen.queryByRole('dialog')).toBeNull()
+
+  await user.keyboard('n')
+  const entryDialog = screen.getByRole('dialog', { name: '记一笔' })
+  await user.click(within(entryDialog).getByRole('button', { name: '关闭编辑窗口' }))
+
+  cleanup()
+  categories = []
+  render(<LedgerPage />)
+  expect(await screen.findByRole('button', { name: '新建分类' })).toBeTruthy()
+  await user.keyboard('N')
+  expect(screen.getByRole('dialog', { name: '新建分类' })).toBeTruthy()
+})
+
+test('links validation errors and moves focus to invalid amount and category name inputs', async () => {
+  mockFetch(path => {
+    if (path === '/api/ledger/categories') return [food]
+    if (path === '/api/ledger/months/2026-12') return { ...empty, entries: [entry], missingCurrencies: ['KWD'] }
+    throw new Error(`Unexpected request: ${path}`)
+  })
+
+  const user = userEvent.setup()
+  render(<LedgerPage />)
+  expect(await screen.findByRole('region', { name: '月度人民币汇总' })).toBeTruthy()
+
+  await user.click(screen.getByRole('button', { name: '记一笔' }))
+  const entryDialog = screen.getByRole('dialog', { name: '记一笔' })
+  const amountInput = within(entryDialog).getByLabelText('金额')
+  const currencyInput = within(entryDialog).getByLabelText('币种')
+  expect(amountInput.getAttribute('autocomplete')).toBe('off')
+  expect(currencyInput.getAttribute('autocomplete')).toBe('off')
+  expect(currencyInput.getAttribute('spellcheck')).toBe('false')
+  await user.type(amountInput, '0')
+  await user.selectOptions(within(entryDialog).getByLabelText('分类'), food.id)
+  await user.click(within(entryDialog).getByRole('button', { name: '添加' }))
+
+  const entryAlert = within(entryDialog).getByRole('alert')
+  expect(entryAlert.id).toBe('ledger-form-error')
+  expect(entryAlert.textContent).toBe('请输入大于 0 的金额')
+  expect(amountInput.getAttribute('aria-invalid')).toBe('true')
+  expect(amountInput.getAttribute('aria-describedby')).toBe('ledger-form-error')
+  expect(document.activeElement).toBe(amountInput)
+  await user.click(within(entryDialog).getByRole('button', { name: '关闭编辑窗口' }))
+
+  await user.click(screen.getByText('管理分类'))
+  await user.click(screen.getByRole('button', { name: '编辑分类「餐饮」' }))
+  const categoryDialog = screen.getByRole('dialog', { name: '编辑分类' })
+  const archiveCheckbox = within(categoryDialog).getByRole('checkbox', { name: '归档分类' })
+  expect(archiveCheckbox.closest('label')).not.toBeNull()
+  const nameInput = within(categoryDialog).getByLabelText('分类名称')
+  expect(nameInput.getAttribute('autocomplete')).toBe('off')
+  await user.clear(nameInput)
+  await user.type(nameInput, '   ')
+  await user.click(within(categoryDialog).getByRole('button', { name: '保存' }))
+
+  const categoryAlert = within(categoryDialog).getByRole('alert')
+  expect(categoryAlert.id).toBe('ledger-form-error')
+  expect(categoryAlert.textContent).toBe('请填写分类名称')
+  expect(nameInput.getAttribute('aria-invalid')).toBe('true')
+  expect(nameInput.getAttribute('aria-describedby')).toBe('ledger-form-error')
+  expect(document.activeElement).toBe(nameInput)
 })

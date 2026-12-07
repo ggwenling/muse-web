@@ -346,6 +346,9 @@ test('connects Gmail privately, scans without writing subscriptions and persists
   const refreshToken = 'private-test-refresh'
   const scope = 'https://www.googleapis.com/auth/gmail.readonly'
   let connection = null
+  let tokenDenied = false
+  let invalidStorageResult = false
+  const warnings = t.mock.method(console, 'warn', () => {})
   const ignored = new Set()
   const tokenForms = []
   const recordOperations = []
@@ -362,6 +365,7 @@ test('connects Gmail privately, scans without writing subscriptions and persists
       assert.equal(url.pathname, '/rest/v1/rpc/muse_web_gmail')
       if (p_operation === 'get') return Response.json(connection)
       if (p_operation === 'connect') {
+        if (invalidStorageResult) return Response.json('true')
         const { connectionId: id, email, sealedRefreshToken } = p_data
         assert.equal(email, mailbox)
         assert.match(sealedRefreshToken, /^v1\./)
@@ -390,6 +394,7 @@ test('connects Gmail privately, scans without writing subscriptions and persists
       if (form.grant_type === 'authorization_code') {
         assert.equal(form.code, 'test-code')
         assert.match(form.code_verifier, /^[a-z0-9_-]{43}$/i)
+        if (tokenDenied) return Response.json({ error: 'invalid_client', error_description: 'private-provider-detail' }, { status: 401 })
         return Response.json({ access_token: 'read-access', refresh_token: refreshToken, scope })
       }
       assert.equal(form.refresh_token, refreshToken)
@@ -415,9 +420,21 @@ test('connects Gmail privately, scans without writing subscriptions and persists
   const oauthCookie = start.headers.get('Set-Cookie').split(';')[0]
   const callbackHeaders = { Cookie: `${Cookie}; ${oauthCookie}` }
   const tampered = await send('callback?state=invalid&code=test-code', 'GET', undefined, callbackHeaders)
-  assert.equal(tampered.headers.get('Location'), '/?tab=subscriptions&gmail=error')
+  assert.equal(tampered.headers.get('Location'), '/?tab=subscriptions&gmail=state_error')
   assert.equal(tokenForms.length, 0)
-  const callback = await send(`callback?state=${google.searchParams.get('state')}&code=test-code`, 'GET', undefined, callbackHeaders)
+  const callbackUrl = `callback?state=${google.searchParams.get('state')}&code=test-code`
+  tokenDenied = true
+  const rejected = await send(callbackUrl, 'GET', undefined, callbackHeaders)
+  assert.equal(rejected.headers.get('Location'), '/?tab=subscriptions&gmail=client_error')
+  assert.deepEqual(warnings.mock.calls.at(-1).arguments[1], { step: 'token_exchange', status: 401, reason: 'invalid_client' })
+  assert.ok(!JSON.stringify(warnings.mock.calls.map(call => call.arguments)).includes('private-provider-detail'))
+  tokenDenied = false
+  invalidStorageResult = true
+  const invalidSave = await send(callbackUrl, 'GET', undefined, callbackHeaders)
+  assert.equal(invalidSave.headers.get('Location'), '/?tab=subscriptions&gmail=storage_error')
+  assert.equal((await (await send('status', 'GET')).json()).connectedEmail, null)
+  invalidStorageResult = false
+  const callback = await send(callbackUrl, 'GET', undefined, callbackHeaders)
   assert.equal(callback.headers.get('Location'), '/?tab=subscriptions&gmail=connected')
   assert.match(callback.headers.get('Set-Cookie'), /Max-Age=0/)
   assert.deepEqual(await (await send('status', 'GET')).json(), { configured: true, connectedEmail: mailbox, geminiAvailable: false })
@@ -436,4 +453,53 @@ test('connects Gmail privately, scans without writing subscriptions and persists
   assert.equal((await send('disconnect', 'POST')).status, 204)
   assert.deepEqual(await (await send('status', 'GET')).json(), { configured: true, connectedEmail: null, geminiAvailable: false })
   assert.equal(ignored.size, 0)
+})
+
+test('validates verification code format before owner check to prevent email enumeration', async t => {
+  const fetchMock = t.mock.method(globalThis, 'fetch', async () => {
+    throw new Error('fetch should not be called for malformed codes')
+  })
+  const ownerResponse = await auth('verify', { email: env.MUSE_OWNER_EMAIL, code: 'x' })
+  const otherResponse = await auth('verify', { email: 'other@example.test', code: 'x' })
+  assert.equal(ownerResponse.status, 400)
+  assert.equal(otherResponse.status, 400)
+  assert.match(await ownerResponse.text(), /请输入邮件中的数字验证码/)
+  assert.match(await otherResponse.text(), /请输入邮件中的数字验证码/)
+  assert.equal(fetchMock.mock.callCount(), 0)
+})
+
+test('rebuilds Supabase adapter when worker env changes and enforces unified Gemini model validation', async t => {
+  const seen = []
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    const args = JSON.parse(options.body)
+    seen.push({ href: url.href, token: args.p_token })
+    return Response.json([])
+  })
+  assert.equal((await request('/api/todos', { token: readToken })).status, 200)
+  const secondEnv = { ...env, SUPABASE_URL: 'https://supabase-second.example', MUSE_DB_TOKEN: 'second-db-token' }
+  assert.equal((await request('/api/todos', { token: readToken, runtimeEnv: secondEnv })).status, 200)
+  assert.deepEqual(seen, [
+    { href: `${env.SUPABASE_URL}/rest/v1/rpc/muse_web_records`, token: env.MUSE_DB_TOKEN },
+    { href: `${secondEnv.SUPABASE_URL}/rest/v1/rpc/muse_web_records`, token: secondEnv.MUSE_DB_TOKEN },
+  ])
+
+  const Cookie = await ownerCookie(t)
+  t.mock.method(globalThis, 'fetch', async () => Response.json(null))
+  const gmailBaseEnv = {
+    ...env,
+    MUSE_GMAIL_OAUTH_CLIENT_ID: 'test-oauth-client',
+    MUSE_GMAIL_OAUTH_CLIENT_SECRET: 'test-oauth-secret',
+    MUSE_GMAIL_ENCRYPTION_KEY: 'ab'.repeat(32),
+    MUSE_GMAIL_VERTEX_API_KEY: 'test-key',
+  }
+  const checkGemini = async model => {
+    const response = await request('/api/gmail/status', {
+      headers: { Cookie },
+      runtimeEnv: { ...gmailBaseEnv, MUSE_GMAIL_GEMINI_MODEL: model },
+    })
+    return (await response.json()).geminiAvailable
+  }
+  assert.equal(await checkGemini('GEMINI-2.5-FLASH'), false)
+  assert.equal(await checkGemini(`gemini-${'a'.repeat(80)}`), false)
+  assert.equal(await checkGemini('gemini-2.5-flash'), true)
 })

@@ -123,7 +123,15 @@ function createApi(store: Store) {
   }
 }
 
-let api: ReturnType<typeof createApi> | undefined
+let cachedApi: { key: string; handler: ReturnType<typeof createApi> } | undefined
+
+function getApi(env: Env) {
+  const key = `${env.SUPABASE_URL}\0${env.SUPABASE_PUBLISHABLE_KEY}\0${env.MUSE_DB_TOKEN}`
+  if (cachedApi?.key !== key) {
+    cachedApi = { key, handler: createApi(createSupabaseStore(env)) }
+  }
+  return cachedApi.handler
+}
 
 function ledgerReader(hash: string, configured: string | undefined) {
   if (!configured) return false
@@ -170,8 +178,7 @@ export default {
         })
       }
       if (gmail) return handleGmail(request, url, env, readBody)
-      api ??= createApi(createSupabaseStore(env))
-      const response = await api(request, path)
+      const response = await getApi(env)(request, path)
       response.headers.set('Cache-Control', 'no-store')
       return response
     }

@@ -9,31 +9,48 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { ApiError } from '@/lib/api'
-import { formatDateShort, formatLedgerAmount, formatMoney } from '@/lib/format'
+import { formatDateShort, formatLedgerAmount, formatMoney, todayInHongKong } from '@/lib/format'
 import { deleteLedgerEntry, getLedgerMonth, listLedgerCategories, saveLedgerCategory, saveLedgerEntry } from '@/lib/ledger-api'
 import '@/ledger.css'
 
 type EditTarget = { kind: 'entry'; entry?: LedgerEntry } | { kind: 'category'; category?: LedgerCategory }
 type MonthResult = { month: string; version: number } & ({ data: LedgerMonth } | { error: string })
-
-const hongKongDay = new Intl.DateTimeFormat('en-CA', {
-  timeZone: 'Asia/Hong_Kong', year: 'numeric', month: '2-digit', day: '2-digit',
-})
-
-function todayInHongKong(): string {
-  const parts = Object.fromEntries(hongKongDay.formatToParts(new Date()).map(({ type, value }) => [type, value]))
-  return `${parts.year}-${parts.month}-${parts.day}`
-}
+type FormError = { field?: 'amount' | 'name'; message: string }
 
 function readText(form: FormData, key: string): string {
   return String(form.get(key) ?? '').trim()
+}
+
+function isValidMonth(value: string): boolean {
+  return /^\d{4}-(0[1-9]|1[0-2])$/.test(value) && !value.startsWith('0000')
+}
+
+function readInitialMonth(fallback: string): string {
+  const param = new URLSearchParams(window.location.search).get('month')
+  return param && isValidMonth(param) ? param : fallback
+}
+
+function syncMonthUrl(value: string) {
+  try {
+    const url = new URL(window.location.href)
+    url.searchParams.set('month', value)
+    window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`)
+  } catch {
+    // Ignore history restrictions in sandboxed iframes or rate-limited contexts.
+  }
 }
 
 function errorMessage(cause: unknown, fallback: string): string {
   return cause instanceof ApiError ? cause.message : fallback
 }
 
-function LedgerEntryFields({ entry, categories, date }: { entry?: LedgerEntry; categories: LedgerCategory[]; date: string }) {
+function LedgerEntryFields({ entry, categories, date, invalidAmount, onClearAmountError }: {
+  entry?: LedgerEntry
+  categories: LedgerCategory[]
+  date: string
+  invalidAmount: boolean
+  onClearAmountError: () => void
+}) {
   return (
     <>
       <div className="entry-field">
@@ -45,12 +62,15 @@ function LedgerEntryFields({ entry, categories, date }: { entry?: LedgerEntry; c
       </div>
       <div className="entry-field">
         <Label htmlFor="ledger-amount">金额</Label>
-        <Input id="ledger-amount" name="amount" type="number" step="any" min="0" inputMode="decimal" required
+        <Input id="ledger-amount" name="amount" type="number" step="any" min="0" inputMode="decimal" autoComplete="off" required
+          aria-invalid={invalidAmount} aria-describedby={invalidAmount ? 'ledger-form-error' : undefined}
+          onChange={() => { if (invalidAmount) onClearAmountError() }}
           className="entry-input" defaultValue={entry?.amount} />
       </div>
       <div className="entry-field">
         <Label htmlFor="ledger-currency">币种</Label>
         <Input id="ledger-currency" name="currency" list="ledger-currencies" autoComplete="off" autoCapitalize="characters"
+          autoCorrect="off" spellCheck={false}
           maxLength={3} pattern="[A-Za-z]{3}" required className="entry-input" defaultValue={entry?.currency ?? 'CNY'} />
         <datalist id="ledger-currencies">
           {['CNY', 'USD', 'HKD', 'JPY', 'EUR', 'GBP', 'SGD'].map(currency => <option key={currency} value={currency} />)}
@@ -78,17 +98,26 @@ function LedgerEntryFields({ entry, categories, date }: { entry?: LedgerEntry; c
   )
 }
 
-function LedgerCategoryFields({ category }: { category?: LedgerCategory }) {
+function LedgerCategoryFields({ category, invalidName, onClearNameError }: {
+  category?: LedgerCategory
+  invalidName: boolean
+  onClearNameError: () => void
+}) {
   return (
     <>
       <div className="entry-field">
         <Label htmlFor="ledger-category-name">分类名称</Label>
-        <Input id="ledger-category-name" name="name" defaultValue={category?.name} required className="entry-input" />
+        <Input id="ledger-category-name" name="name" autoComplete="off" defaultValue={category?.name} required
+          aria-invalid={invalidName} aria-describedby={invalidName ? 'ledger-form-error' : undefined}
+          onChange={() => { if (invalidName) onClearNameError() }}
+          className="entry-input" />
       </div>
       {category && (
-        <div className="entry-field ledger-archive">
-          <input id="ledger-archive" name="archived" type="checkbox" defaultChecked={category.archived} />
-          <Label htmlFor="ledger-archive">归档分类</Label>
+        <div className="entry-field">
+          <Label htmlFor="ledger-archive" className="ledger-archive cursor-pointer">
+            <input id="ledger-archive" name="archived" type="checkbox" defaultChecked={category.archived} />
+            <span>归档分类</span>
+          </Label>
         </div>
       )}
     </>
@@ -97,7 +126,8 @@ function LedgerCategoryFields({ category }: { category?: LedgerCategory }) {
 
 export default function LedgerPage() {
   const today = todayInHongKong()
-  const [month, setMonth] = useState(() => today.slice(0, 7))
+  const [month, setMonth] = useState(() => readInitialMonth(today.slice(0, 7)))
+  const [monthDraft, setMonthDraft] = useState(month)
   const [monthVersion, setMonthVersion] = useState(0)
   const [monthResult, setMonthResult] = useState<MonthResult | null>(null)
   const [categories, setCategories] = useState<LedgerCategory[] | null>(null)
@@ -105,7 +135,7 @@ export default function LedgerPage() {
   const [categoryRequest, setCategoryRequest] = useState(0)
   const [editor, setEditor] = useState<{ target: EditTarget; key: number; open: boolean } | null>(null)
   const [submitting, setSubmitting] = useState(false)
-  const [formError, setFormError] = useState('')
+  const [formError, setFormError] = useState<FormError | null>(null)
   const [notice, setNotice] = useState('')
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null)
   const add = useRef<HTMLButtonElement>(null)
@@ -138,10 +168,33 @@ export default function LedgerPage() {
   const categoryById = new Map(categories?.map(category => [category.id, category]))
   const target = editor?.target
   const editing = Boolean(target && (target.kind === 'entry' ? target.entry : target.category))
+  const dialogTitle = target
+    ? target.kind === 'entry'
+      ? (editing ? '编辑账目' : '记一笔')
+      : (editing ? '编辑分类' : '新建分类')
+    : ''
+
+  useEffect(() => {
+    function onKeyDown(event: globalThis.KeyboardEvent) {
+      if (!categories || categoryError || editor?.open || event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || event.isComposing || document.querySelector('dialog[open]')) return
+      if (event.key !== 'n' && event.key !== 'N') return
+      const active = event.target as HTMLElement | null
+      if (active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA' || active.tagName === 'SELECT' || active.isContentEditable)) return
+      event.preventDefault()
+      setFormError(null)
+      setEditor(current => ({
+        target: canRecord ? { kind: 'entry' } : { kind: 'category' },
+        key: (current?.key ?? 0) + 1,
+        open: true,
+      }))
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [categories, categoryError, canRecord, editor?.open])
 
   function openEditor(event: MouseEvent<HTMLButtonElement>, target: EditTarget) {
     event.currentTarget.focus({ preventScroll: true })
-    setFormError('')
+    setFormError(null)
     setEditor(current => ({ target, key: (current?.key ?? 0) + 1, open: true }))
   }
 
@@ -150,9 +203,17 @@ export default function LedgerPage() {
   }
 
   function selectMonth(value: string) {
-    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(value) || value.startsWith('0000')) return
+    if (!isValidMonth(value)) return
     setConfirmDeleteId(null)
     setMonth(value)
+    setMonthDraft(value)
+    syncMonthUrl(value)
+  }
+
+  function commitMonthDraft() {
+    const trimmed = monthDraft.trim()
+    if (isValidMonth(trimmed)) selectMonth(trimmed)
+    else setMonthDraft(month)
   }
 
   function shiftMonth(direction: -1 | 1) {
@@ -164,43 +225,54 @@ export default function LedgerPage() {
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (!target || submitting) return
-    const form = new FormData(event.currentTarget)
-    setFormError('')
-    setSubmitting(true)
-    try {
-      if (target.kind === 'entry') {
-        const input: LedgerEntryInput = {
-          type: readText(form, 'type') === 'income' ? 'income' : 'expense',
-          amount: Number(readText(form, 'amount')),
-          currency: readText(form, 'currency').toUpperCase(),
-          categoryId: readText(form, 'categoryId'),
-          date: readText(form, 'date'),
-          note: readText(form, 'note'),
-        }
-        if (!Number.isFinite(input.amount) || input.amount <= 0) {
-          setFormError('请输入大于 0 的金额')
-          return
-        }
+    const formElement = event.currentTarget
+    const form = new FormData(formElement)
+    setFormError(null)
+    if (target.kind === 'entry') {
+      const input: LedgerEntryInput = {
+        type: readText(form, 'type') === 'income' ? 'income' : 'expense',
+        amount: Number(readText(form, 'amount')),
+        currency: readText(form, 'currency').toUpperCase(),
+        categoryId: readText(form, 'categoryId'),
+        date: readText(form, 'date'),
+        note: readText(form, 'note'),
+      }
+      if (!Number.isFinite(input.amount) || input.amount <= 0) {
+        setFormError({ field: 'amount', message: '请输入大于 0 的金额' })
+        formElement.querySelector<HTMLInputElement>('#ledger-amount')?.focus()
+        return
+      }
+      setSubmitting(true)
+      try {
         const entry = await saveLedgerEntry(input, target.entry?.id)
         selectMonth(entry.date.slice(0, 7))
         setMonthVersion(version => version + 1)
         setNotice(target.entry ? '已更新账目' : '已添加账目')
-      } else {
-        const name = readText(form, 'name')
-        if (!name) {
-          setFormError('请填写分类名称')
-          return
-        }
-        const previous = target.category && { ...target.category, archived: form.has('archived') }
-        const category = await saveLedgerCategory(name, previous)
-        setCategories(items => items?.some(item => item.id === category.id)
-          ? items.map(item => item.id === category.id ? category : item)
-          : [...(items ?? []), category])
-        setNotice(previous ? '已更新分类' : '已添加分类')
+        dismissEditor()
+      } catch (cause) {
+        setFormError({ message: errorMessage(cause, '保存失败，请重试') })
+      } finally {
+        setSubmitting(false)
       }
+      return
+    }
+    const name = readText(form, 'name')
+    if (!name) {
+      setFormError({ field: 'name', message: '请填写分类名称' })
+      formElement.querySelector<HTMLInputElement>('#ledger-category-name')?.focus()
+      return
+    }
+    setSubmitting(true)
+    try {
+      const previous = target.category && { ...target.category, archived: form.has('archived') }
+      const category = await saveLedgerCategory(name, previous)
+      setCategories(items => items?.some(item => item.id === category.id)
+        ? items.map(item => item.id === category.id ? category : item)
+        : [...(items ?? []), category])
+      setNotice(previous ? '已更新分类' : '已添加分类')
       dismissEditor()
     } catch (cause) {
-      setFormError(errorMessage(cause, '保存失败，请重试'))
+      setFormError({ message: errorMessage(cause, '保存失败，请重试') })
     } finally {
       setSubmitting(false)
     }
@@ -216,7 +288,11 @@ export default function LedgerPage() {
   return (
     <ModulePage kind="ledger" title="记账" loading={!categories && !categoryError} error={categoryError} notice={notice}
       onNoticeDismiss={() => setNotice('')}
-      onRetry={() => { setCategoryError(''); setCategoryRequest(request => request + 1) }}
+      onRetry={() => {
+        setCategoryError('')
+        setCategoryRequest(request => request + 1)
+        if (result && 'error' in result) setMonthVersion(version => version + 1)
+      }}
       action={
         <Button ref={add} type="button" aria-haspopup="dialog" className="module-add"
           onClick={event => openEditor(event, canRecord ? { kind: 'entry' } : { kind: 'category' })}>
@@ -230,8 +306,20 @@ export default function LedgerPage() {
             <div className="ledger-month">
               <Button type="button" variant="ghost" size="icon" className="row-action"
                 disabled={month === '0001-01'} onClick={() => shiftMonth(-1)} aria-label="上个月"><ChevronLeft aria-hidden="true" /></Button>
-              <Input type="month" aria-label="月份" min="0001-01" max="9999-12" value={month}
-                onChange={event => selectMonth(event.target.value)} />
+              <Input type="month" aria-label="月份" min="0001-01" max="9999-12" value={monthDraft}
+                onChange={event => {
+                  const value = event.target.value
+                  setMonthDraft(value)
+                  if (isValidMonth(value)) selectMonth(value)
+                }}
+                onBlur={commitMonthDraft}
+                onKeyDown={event => {
+                  if (event.nativeEvent.isComposing || event.keyCode === 229) return
+                  if (event.key === 'Enter') {
+                    event.preventDefault()
+                    commitMonthDraft()
+                  }
+                }} />
               <Button type="button" variant="ghost" size="icon" className="row-action"
                 disabled={month === '9999-12'} onClick={() => shiftMonth(1)} aria-label="下个月"><ChevronRight aria-hidden="true" /></Button>
             </div>
@@ -246,15 +334,18 @@ export default function LedgerPage() {
           )}
           {data && (
             <>
-              <dl className="entry-panel ledger-totals" aria-label="月度人民币汇总">
-                <div><dt>{data.missingCurrencies.length ? '已折算收入' : '月收入'}</dt><dd>{formatMoney(data.incomeCny, 'CNY')}</dd></div>
-                <div><dt>{data.missingCurrencies.length ? '已折算支出' : '月支出'}</dt><dd>{formatMoney(data.expenseCny, 'CNY')}</dd></div>
-                {data.missingCurrencies.length > 0 && (
-                  <div className="ledger-totals-note">
-                    <dt>汇率待补</dt><dd>{data.missingCurrencies.join('、')}</dd>
-                  </div>
-                )}
-              </dl>
+              <section aria-labelledby="ledger-totals-heading">
+                <h3 id="ledger-totals-heading" className="sr-only">月度人民币汇总</h3>
+                <dl className="entry-panel ledger-totals">
+                  <div><dt>{data.missingCurrencies.length ? '已折算收入' : '月收入'}</dt><dd>{formatMoney(data.incomeCny, 'CNY')}</dd></div>
+                  <div><dt>{data.missingCurrencies.length ? '已折算支出' : '月支出'}</dt><dd>{formatMoney(data.expenseCny, 'CNY')}</dd></div>
+                  {data.missingCurrencies.length > 0 && (
+                    <div className="ledger-totals-note">
+                      <dt>汇率待补</dt><dd>{data.missingCurrencies.join('、')}</dd>
+                    </div>
+                  )}
+                </dl>
+              </section>
               {data.entries.length ? (
                 <ul className="record-list">
                   {data.entries.map(entry => {
@@ -312,18 +403,23 @@ export default function LedgerPage() {
       </div>
       {editor && target && (
         <ComposeDialog open={editor.open}
-          title={target.kind === 'entry' ? (editing ? '编辑账目' : '记一笔') : (editing ? '编辑分类' : '新建分类')}
+          title={dialogTitle}
           fallbackFocus={add} onDismiss={dismissEditor} submitting={submitting} onSubmit={submit}
           submitLabel={editing ? '保存' : '添加'} submittingLabel={editing ? '保存中…' : '添加中…'}
           closeLabel="关闭编辑窗口">
           <fieldset key={editor.key} disabled={submitting}
             className={target.kind === 'entry' ? 'ledger-form-fields ledger-entry-fields' : 'ledger-form-fields'}>
+            <legend className="sr-only">{dialogTitle}</legend>
             {target.kind === 'entry'
               ? <LedgerEntryFields entry={target.entry} categories={categories ?? []}
-                  date={today.startsWith(month) ? today : `${month}-01`} />
-              : <LedgerCategoryFields category={target.category} />}
+                  date={today.startsWith(month) ? today : `${month}-01`}
+                  invalidAmount={formError?.field === 'amount'}
+                  onClearAmountError={() => setFormError(null)} />
+              : <LedgerCategoryFields category={target.category}
+                  invalidName={formError?.field === 'name'}
+                  onClearNameError={() => setFormError(null)} />}
           </fieldset>
-          {formError && <p role="alert" className="mt-2 text-sm text-destructive">{formError}</p>}
+          {formError && <p id="ledger-form-error" role="alert" className="mt-2 text-sm text-destructive">{formError.message}</p>}
         </ComposeDialog>
       )}
     </ModulePage>

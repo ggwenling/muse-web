@@ -134,13 +134,13 @@ export async function handleEmailAuth(request: Request, url: URL, env: AuthEnv) 
   if (email.length > 254 || !/^[^\s@]+@[^\s@]+$/.test(email)) {
     return loginPage({ status: 400, error: '请输入有效的邮箱地址。' })
   }
+  if (codeStep && !codePattern.test(token)) {
+    return loginPage({ email, codeStep, status: 400, error: '请输入邮件中的数字验证码。' })
+  }
   if (email !== ownerEmail(env)) {
     return codeStep
       ? loginPage({ email, codeStep, status: 401, error: '验证码无效或已过期。' })
       : loginPage({ email, codeStep: true })
-  }
-  if (codeStep && !codePattern.test(token)) {
-    return loginPage({ email, codeStep, status: 400, error: '请输入邮件中的数字验证码。' })
   }
 
   try {

@@ -129,8 +129,8 @@ export function SubscriptionForm({ initial, heading, submitLabel, onSubmit, onCa
   return (
     <motion.section
       aria-label={heading}
-      initial={reduced ? { opacity: 0 } : { opacity: 0, y: 10, filter: 'blur(3px)' }}
-      animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+      initial={reduced ? { opacity: 0 } : { opacity: 0, y: 10 }}
+      animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.24, ease: EASE_OUT_EXPO }}
       onKeyDown={(event: KeyboardEvent<HTMLElement>) => {
         if (

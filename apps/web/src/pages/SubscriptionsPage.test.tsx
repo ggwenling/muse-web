@@ -75,6 +75,10 @@ test('renders subscriptions and the monthly total', async () => {
   expect(screen.getByText(/288\.50/)).toBeTruthy()
   expect(screen.getByText('AI')).toBeTruthy()
   expect(screen.getByText('音乐')).toBeTruthy()
+  expect(screen.getByRole('button', { name: '编辑订阅「ChatGPT Plus」' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: '删除订阅「ChatGPT Plus」' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: '编辑订阅「Spotify」' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: '删除订阅「Spotify」' })).toBeTruthy()
 })
 
 test('shows the empty state when there are no subscriptions', async () => {
@@ -131,7 +135,7 @@ test('opens the create form and submits a new subscription', async () => {
     expect(screen.getByText('ChatGPT Plus')).toBeTruthy()
   })
 
-  await user.click(screen.getByRole('button', { name: '+ 添加订阅' }))
+  await user.click(screen.getByRole('button', { name: '添加订阅' }))
   expect(document.activeElement).toBe(screen.getByLabelText('名称'))
   await user.click(screen.getByRole('button', { name: '添加订阅' }))
   expect(document.activeElement).toBe(screen.getByLabelText('名称'))
@@ -145,7 +149,7 @@ test('opens the create form and submits a new subscription', async () => {
     expect(screen.getByText('Google AI Pro')).toBeTruthy()
   })
   expect(screen.getByText(/已添加 Google AI Pro/)).toBeTruthy()
-  expect(document.activeElement).toBe(screen.getByRole('button', { name: '+ 添加订阅' }))
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: '添加订阅' }))
 })
 
 test('deletes a subscription after confirming', async () => {
@@ -168,7 +172,7 @@ test('deletes a subscription after confirming', async () => {
 
   const spotifyRow = screen.getByText('Spotify').closest('li')
   if (!spotifyRow) throw new Error('Spotify row not found')
-  await user.click(within(spotifyRow).getByRole('button', { name: '删除' }))
+  await user.click(within(spotifyRow).getByRole('button', { name: '删除订阅「Spotify」' }))
   await user.click(screen.getByRole('button', { name: '确认删除' }))
 
   await waitFor(() => {
@@ -184,7 +188,7 @@ test('returns keyboard focus to the same edit button after cancelling', async ()
   const user = userEvent.setup()
   render(<SubscriptionsPage />)
   const row = (await screen.findByText('ChatGPT Plus')).closest('li')!
-  const opener = within(row).getByRole('button', { name: '编辑' })
+  const opener = within(row).getByRole('button', { name: '编辑订阅「ChatGPT Plus」' })
   await user.click(opener)
   expect(document.activeElement).toBe(screen.getByLabelText('名称'))
   await user.click(screen.getByRole('button', { name: '取消' }))
@@ -198,7 +202,7 @@ test('does not cancel the subscription form when Escape closes a Select menu or 
   const user = userEvent.setup()
   render(<SubscriptionsPage />)
 
-  await user.click(await screen.findByRole('button', { name: '+ 添加订阅' }))
+  await user.click(await screen.findByRole('button', { name: '添加订阅' }))
   const nameInput = screen.getByLabelText('名称') as HTMLInputElement
   await user.type(nameInput, 'Notion')
 

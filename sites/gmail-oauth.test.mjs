@@ -9,7 +9,7 @@ const { outputFiles } = await build({
   bundle: true, write: false, platform: 'node', format: 'esm',
 })
 const {
-  clearGmailOAuthCookie, finishGmailOAuth, isGmailConfigured, refreshGmailAccess, revokeGmailAccess, startGmailOAuth,
+  clearGmailOAuthCookie, finishGmailOAuth, GmailOAuthCallbackError, isGmailConfigured, refreshGmailAccess, revokeGmailAccess, startGmailOAuth,
 } = await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].contents).toString('base64')}`)
 
 const env = {
@@ -73,7 +73,7 @@ test('exchanges an authorization code with S256, reads the Gmail profile, and se
   assert.equal(cookie.includes(location.searchParams.get('state')), false)
 
   const result = await complete(current, async (url, options) => {
-    assert.equal(options.redirect, 'error')
+    assert.equal(options.redirect, 'manual')
     if (url.pathname === '/token') {
       assert.equal(url.href, 'https://oauth2.googleapis.com/token')
       assert.equal(options.method, 'POST')
@@ -111,30 +111,83 @@ test('rejects missing, mismatched, duplicated, expired or unbound state before s
   anotherHost.hostname = 'another.example'
   const denied = new URL(current.callback)
   denied.searchParams.set('error', 'access_denied')
-  for (const callback of [wrong, duplicate, missing, anotherHost, denied]) {
-    await assert.rejects(complete({ ...current, callback }, fetcher), { status: 400 })
+  for (const callback of [wrong, duplicate, missing, anotherHost]) {
+    await assert.rejects(complete({ ...current, callback }, fetcher), { status: 400, step: 'state' })
   }
-  await assert.rejects(complete(current, fetcher, 'another-browser-session'), { status: 400 })
-  await assert.rejects(complete({ ...current, cookie: '' }, fetcher), { status: 400 })
-  await assert.rejects(complete({ ...current, cookie: `${current.cookie}; ${current.cookie}` }, fetcher), { status: 400 })
+  await assert.rejects(complete({ ...current, callback: denied }, fetcher),
+    { status: 400, step: 'google_return', providerReason: 'access_denied', providerStatus: undefined })
+  denied.searchParams.set('error', 'unexpected-private-reason')
+  await assert.rejects(complete({ ...current, callback: denied }, fetcher),
+    { status: 400, step: 'google_return', providerReason: undefined })
+  await assert.rejects(complete(current, fetcher, 'another-browser-session'), { status: 400, step: 'state' })
+  await assert.rejects(complete({ ...current, cookie: '' }, fetcher), { status: 400, step: 'state' })
+  await assert.rejects(complete({ ...current, cookie: `${current.cookie}; ${current.cookie}` }, fetcher), { status: 400, step: 'state' })
   clock.mock.mockImplementation(() => now + 600_000)
-  await assert.rejects(complete(current, fetcher), { status: 400 })
+  await assert.rejects(complete(current, fetcher), { status: 400, step: 'state' })
   assert.equal(providerCalls, 0)
 })
 
 test('rejects a different grant, missing refresh token or invalid Gmail profile', async () => {
   const current = await flow()
   const cases = [
-    [{ access_token: 'fixture', refresh_token: refreshToken, scope: `${scope} https://mail.google.com/` }, 403],
-    [{ access_token: 'fixture', scope }, 502],
+    [{ access_token: 'fixture', refresh_token: refreshToken, scope: `${scope} https://mail.google.com/` }, 403, 'token_scope'],
+    [{ access_token: 'fixture', scope }, 502, 'token_missing_refresh'],
+    [{ refresh_token: refreshToken, scope }, 502, 'token_exchange'],
   ]
-  for (const [tokens, status] of cases) {
+  for (const [tokens, status, step] of cases) {
     let calls = 0
-    await assert.rejects(complete(current, async () => { calls += 1; return Response.json(tokens) }), { status })
+    await assert.rejects(complete(current, async () => { calls += 1; return Response.json(tokens) }),
+      { status, step, providerStatus: 200 })
     assert.equal(calls, 1)
   }
   await assert.rejects(complete(current, (url) => url.pathname === '/token'
-    ? provider(url) : Response.json({ emailAddress: 'mailbox@example.test\nother' })), { status: 502 })
+    ? provider(url) : Response.json({ emailAddress: 'mailbox@example.test\nother' })),
+  { status: 502, step: 'profile', providerStatus: 200 })
+})
+
+test('callback diagnostics distinguish provider HTTP and network failures and disclose only fixed reason codes', async () => {
+  const current = await flow()
+  const privateDetail = 'provider-private-detail'
+  const providerErrors = [
+    ['token_exchange', 401, { error: 'invalid_client', error_description: privateDetail }, 'invalid_client'],
+    ['token_exchange', 429, { error: privateDetail }, undefined],
+    ['profile', 403, { error: { message: privateDetail, details: [{ reason: 'SERVICE_DISABLED', metadata: privateDetail }] } }, 'service_disabled'],
+    ['profile', 403, { error: { errors: [{ reason: 'insufficientPermissions' }] } }, 'scope_insufficient'],
+    ['profile', 500, { error: { details: [{ reason: privateDetail }] } }, undefined],
+  ]
+  for (const [step, providerStatus, body, providerReason] of providerErrors) {
+    const fetcher = url => url.pathname === '/token' && step === 'profile'
+      ? provider(url) : Response.json(body, { status: providerStatus })
+    await assert.rejects(complete(current, fetcher), error => {
+      assert.ok(error instanceof GmailOAuthCallbackError)
+      assert.equal(error.status, 502)
+      assert.equal(error.step, step)
+      assert.equal(error.providerStatus, providerStatus)
+      assert.equal(error.providerReason, providerReason)
+      assert.equal(error.cause, undefined)
+      assert.equal(error.message.includes(privateDetail), false)
+      assert.equal(JSON.stringify(error).includes(privateDetail), false)
+      return true
+    })
+  }
+
+  for (const step of ['token_exchange', 'profile']) {
+    const fetcher = url => {
+      if (url.pathname === '/token' && step === 'profile') return provider(url)
+      throw new Error(privateDetail)
+    }
+    await assert.rejects(complete(current, fetcher), {
+      status: 502, step, providerStatus: undefined, providerReason: undefined, message: 'Google Gmail service is unavailable',
+    })
+  }
+
+  let calls = 0
+  await assert.rejects(complete(current, async (_url, options) => {
+    calls += 1
+    assert.equal(options.redirect, 'manual')
+    return new Response(null, { status: 307, headers: { Location: 'https://untrusted.example' } })
+  }), { status: 502, step: 'token_exchange', providerStatus: 307 })
+  assert.equal(calls, 1)
 })
 
 test('refreshes only an authenticated token envelope and distinguishes invalid_grant from a transient outage', async () => {

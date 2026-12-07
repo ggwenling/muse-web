@@ -201,3 +201,36 @@ test('returns a generic quota or connection error and never exposes provider pay
     await expect(discoverGmailSubscriptions(token, { fetcher })).rejects.toMatchObject({ status: 429, message: 'Gmail rate limit exceeded' })
   }
 })
+
+test('ignores lowercase English words matching ISO currency codes during price extraction', async () => {
+  const fetcher = fixtureFetch({
+    validWithAll: receipt('ChatGPT Plus subscription receipt', [
+      'Service: ChatGPT Plus',
+      'Billing cycle: Monthly',
+      'Renewal price: USD 20.00 for all 12 months',
+      'Next renewal date: 2027-01-06',
+    ].join('\n')),
+    bareDollarAll: receipt('Apple One subscription receipt', [
+      'Service: Apple One',
+      'Billing cycle: Monthly',
+      'Renewal price: $19.99 for all 5 apps',
+      'Next renewal date: 2027-01-06',
+    ].join('\n')),
+    bareDollarTry: receipt('Spotify subscription receipt', [
+      'Service: Spotify',
+      'Billing cycle: Monthly',
+      'Renewal price: $9.99 (try 7 days free)',
+      'Next renewal date: 2027-01-06',
+    ].join('\n')),
+  })
+  const suggestions = await discoverGmailSubscriptions(token, { fetcher })
+  expect(suggestions).toHaveLength(1)
+  expect(suggestions[0]).toMatchObject({
+    name: 'ChatGPT Plus',
+    price: 20,
+    currency: 'USD',
+    cycle: '月',
+    renewalDate: '2027-01-06',
+    confidence: 'rule',
+  })
+})

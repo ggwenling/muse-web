@@ -54,6 +54,24 @@ test('shows a native authorization action and privacy link after cancellation wi
   expect(fetch).toHaveBeenCalledTimes(1)
 })
 
+test.each([
+  ['connected', ''],
+  ['client_error', 'Google 拒绝了站点的 OAuth 客户端凭据，请检查部署配置。'],
+  ['storage_error', '站点未能保存 Gmail 连接，请重试。'],
+])('uses verified connection state after callback outcome %s', async (outcome, notice) => {
+  window.history.replaceState(null, '', `/?tab=subscriptions&gmail=${outcome}`)
+  const fetch = mockFetch(path => {
+    if (path === '/api/gmail/status') return { ...status, connectedEmail: null }
+    throw new Error(`Unexpected request: ${path}`)
+  })
+  renderDiscovery()
+
+  expect(await screen.findByRole('button', { name: '连接 Gmail' })).toBeTruthy()
+  expect(screen.getByRole('status').textContent).toBe(notice)
+  expect(window.location.search).toBe('?tab=subscriptions')
+  expect(fetch).toHaveBeenCalledTimes(1)
+})
+
 test('automatically scans by rule and only writes an edited suggestion after confirming the review', async () => {
   let saved: Subscription | undefined
   const fetch = mockFetch((path, init) => {
@@ -167,6 +185,7 @@ test('shows a safe reconnection message when Gmail authorization has expired', a
   renderDiscovery()
 
   expect((await screen.findByRole('alert')).textContent).toBe('Gmail 授权已失效，请断开后重新连接。')
+  expect(screen.getByRole('status').textContent).toBe('')
   await user.click(screen.getByRole('button', { name: '断开 Gmail' }))
   expect(await screen.findByRole('button', { name: '连接 Gmail' })).toBeTruthy()
 })

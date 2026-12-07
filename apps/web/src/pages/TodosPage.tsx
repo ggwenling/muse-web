@@ -105,8 +105,7 @@ function TodoRow({ todo, index, justCreated, confirming, onConfirming, onChange,
       className={`module-row task-row ${justCreated ? 'is-just-created' : ''} ${confirming ? 'is-confirming-delete' : ''}`}
     >
       <Checkbox id={`todo-check-${todo.id}`} checked={isDone} aria-disabled={pending} aria-busy={pending}
-        onCheckedChange={() => void toggle()} className={`task-toggle ${justToggled ? 'is-just-toggled' : ''}`}
-        aria-label={`标记「${todo.title}」为${isDone ? '未完成' : '已完成'}`} />
+        onCheckedChange={() => void toggle()} className={`task-toggle ${justToggled ? 'is-just-toggled' : ''}`} />
       <div className="record-body">
         <label htmlFor={`todo-check-${todo.id}`} className={`record-title block cursor-pointer ${isDone ? 'text-muted-foreground' : ''}`}>
           <span className={`todo-title-text ${isDone ? 'is-done' : ''}`}>{todo.title}</span>
@@ -256,7 +255,7 @@ export function TodosPage({ initialCreate = false }: { initialCreate?: boolean }
 
   const openCount = todos.filter(todo => !todo.done).length
   const priorities = { 高: 0, 中: 1, 低: 2 }
-  const ordered = [...todos].sort((a, b) =>
+  const ordered = todos.toSorted((a, b) =>
     Number(a.done) - Number(b.done) ||
     Number(a.dueDate === null) - Number(b.dueDate === null) ||
     (a.dueDate ?? '').localeCompare(b.dueDate ?? '') ||
@@ -265,7 +264,7 @@ export function TodosPage({ initialCreate = false }: { initialCreate?: boolean }
 
   return (
     <ModulePage kind="todos" title="待办" loading={loading} error={error} notice={notice} onNoticeDismiss={() => setNotice('')} onRetry={() => void load()}
-      action={<Button ref={addButton} type="button" aria-label="+ 添加待办" aria-haspopup="dialog" className="module-add" onClick={openCompose}><PlusIcon />添加待办</Button>}
+      action={<Button ref={addButton} type="button" aria-haspopup="dialog" className="module-add" onClick={openCompose}><PlusIcon />添加待办</Button>}
       summary={`${openCount ? `${openCount} 项未完成` : '没有未完成的待办'}，已完成 ${todos.length - openCount} 项`}>
       <div className="module-layout module-list-layout">
         <section className="module-records" aria-labelledby="todo-list-heading">

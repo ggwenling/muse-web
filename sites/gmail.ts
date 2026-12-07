@@ -1,9 +1,9 @@
 import type { GmailStatus } from '@muse/shared'
 import { HttpError } from '../apps/api/src/http-error.js'
-import { discoverGmailSubscriptions } from '../apps/api/src/services/gmail-discovery.js'
+import { discoverGmailSubscriptions, isValidGeminiModel } from '../apps/api/src/services/gmail-discovery.js'
 import { getSessionCookie, type AuthEnv } from './email-auth.js'
 import {
-  clearGmailOAuthCookie, finishGmailOAuth, isGmailConfigured, refreshGmailAccess, revokeGmailAccess,
+  clearGmailOAuthCookie, finishGmailOAuth, GmailOAuthCallbackError, isGmailConfigured, refreshGmailAccess, revokeGmailAccess,
   startGmailOAuth, type GmailOAuthEnv,
 } from './gmail-oauth.js'
 import { createGmailStore } from './gmail-store.js'
@@ -16,7 +16,15 @@ export interface GmailEnv extends AuthEnv, GmailOAuthEnv {
 
 const privateHeaders = { 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' }
 
-function subscriptionRedirect(result: 'connected' | 'denied' | 'error') {
+const callbackFailure = {
+  state: 'state_error', google_return: 'google_error', token_exchange: 'token_error',
+  token_scope: 'scope_error', token_missing_refresh: 'refresh_error', profile: 'profile_error',
+} as const satisfies Record<GmailOAuthCallbackError['step'], string>
+
+type GmailRedirect = 'connected' | 'denied' | 'error' | 'client_error' | 'storage_error' |
+  (typeof callbackFailure)[keyof typeof callbackFailure]
+
+function subscriptionRedirect(result: GmailRedirect) {
   return new Response(null, {
     status: 303,
     headers: { ...privateHeaders, Location: `/?tab=subscriptions&gmail=${result}`, 'Set-Cookie': clearGmailOAuthCookie },
@@ -26,7 +34,7 @@ function subscriptionRedirect(result: 'connected' | 'denied' | 'error') {
 function getGemini(env: GmailEnv) {
   const apiKey = env.MUSE_GMAIL_VERTEX_API_KEY?.trim()
   const model = env.MUSE_GMAIL_GEMINI_MODEL?.trim()
-  return apiKey && model && /^gemini-[a-z0-9-]+(?:\.[a-z0-9-]+)*$/i.test(model) ? { apiKey, model } : undefined
+  return apiKey && model && isValidGeminiModel(model) ? { apiKey, model } : undefined
 }
 
 function subscriptionIdentity(name: string, cycle: string, currency: string) {
@@ -41,6 +49,7 @@ export async function handleGmail(
   const configured = isGmailConfigured(env)
   const store = createGmailStore(env)
   const gemini = getGemini(env)
+  let callbackStage: 'lookup' | 'oauth' | 'save' = 'lookup'
   try {
     if (path === '/api/gmail/status' && (method === 'GET' || method === 'HEAD')) {
       const connection = configured ? await store.get() : null
@@ -53,9 +62,15 @@ export async function handleGmail(
     }
     if (path === '/api/gmail/callback' && method === 'GET') {
       if (!configured || await store.get()) return subscriptionRedirect('error')
+      callbackStage = 'oauth'
       const connection = await finishGmailOAuth(request, url, getSessionCookie(request)!, env)
+      callbackStage = 'save'
       const saved = await store.connect(crypto.randomUUID(), connection.email, connection.sealedRefreshToken)
-      return subscriptionRedirect(saved ? 'connected' : 'error')
+      if (saved !== true) {
+        console.warn('Gmail OAuth callback failed', { step: 'save', reason: 'connection_not_inserted' })
+        return subscriptionRedirect('storage_error')
+      }
+      return subscriptionRedirect('connected')
     }
     if (!['/api/gmail/scan', '/api/gmail/dismiss', '/api/gmail/disconnect'].includes(path) || method !== 'POST') {
       throw new HttpError(404, 'Gmail endpoint not found')
@@ -100,9 +115,19 @@ export async function handleGmail(
     })
     return Response.json(discovered, { headers: privateHeaders })
   } catch (error) {
-    if ((path === '/api/gmail/callback' && method === 'GET') || (path === '/api/gmail/connect' && method === 'POST')) {
-      return subscriptionRedirect(url.searchParams.get('error') === 'access_denied' ? 'denied' : 'error')
+    if (path === '/api/gmail/callback' && method === 'GET') {
+      if (url.searchParams.get('error') === 'access_denied') return subscriptionRedirect('denied')
+      if (error instanceof GmailOAuthCallbackError) {
+        console.warn('Gmail OAuth callback failed', {
+          step: error.step, status: error.providerStatus ?? error.status, reason: error.providerReason,
+        })
+        const clientRejected = error.providerReason === 'invalid_client' || error.providerReason === 'unauthorized_client'
+        return subscriptionRedirect(clientRejected ? 'client_error' : callbackFailure[error.step])
+      }
+      console.warn('Gmail OAuth callback failed', { step: callbackStage })
+      return subscriptionRedirect(callbackStage === 'oauth' ? 'error' : 'storage_error')
     }
+    if (path === '/api/gmail/connect' && method === 'POST') return subscriptionRedirect('error')
     const status = error instanceof HttpError ? error.status : 502
     const message = error instanceof HttpError ? error.message : 'Gmail 服务暂不可用，请重试'
     return Response.json({ error: message }, { status, headers: privateHeaders })

@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { ApiError, createReminder, deleteReminder, isAbortError, listReminders } from '@/lib/api'
-import { daysUntil, formatDateShort } from '@/lib/format'
+import { daysUntil, formatDateShort, shiftDateDays } from '@/lib/format'
 import { EASE_EXIT, EASE_OUT_EXPO, itemStaggerDelay, SPRING_LAYOUT, useSafeReducedMotion } from '@/lib/motion'
 
 const sourceLabel: Record<ReminderEvent['source'], string> = {
@@ -20,9 +20,8 @@ const sourceLabel: Record<ReminderEvent['source'], string> = {
 }
 
 function reminderDay(date: string, daysBefore: number): string {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isInteger(daysBefore) || daysBefore < 0) return ''
-  const time = Date.parse(date) - daysBefore * 86_400_000
-  return Number.isFinite(time) && time >= Date.parse('0001-01-01') ? new Date(time).toISOString().slice(0, 10) : ''
+  if (!Number.isInteger(daysBefore) || daysBefore < 0) return ''
+  return shiftDateDays(date, -daysBefore)
 }
 
 function triggerLabel(date: string): string {
@@ -176,7 +175,7 @@ export function SchedulePage({ initialCreate = false }: { initialCreate?: boolea
 
   return (
     <ModulePage kind="schedule" title="日程" loading={loading} error={error} notice={notice} onNoticeDismiss={() => setNotice('')} onRetry={() => void load()}
-      action={<Button ref={addButton} type="button" aria-label="+ 添加提醒" aria-haspopup="dialog" className="module-add" onClick={openCompose}><PlusIcon />添加提醒</Button>}
+      action={<Button ref={addButton} type="button" aria-haspopup="dialog" className="module-add" onClick={openCompose}><PlusIcon />添加提醒</Button>}
       summary="订阅续费前 3 天自动提醒。">
       <div className="module-layout module-list-layout">
         <section className="module-records" aria-labelledby="schedule-list-heading">

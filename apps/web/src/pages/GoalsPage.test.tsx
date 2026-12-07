@@ -144,3 +144,55 @@ test('retries reading after a save without sending the write twice', async () =>
   expect(await screen.findByRole('heading', { name: '复习数据库' })).toBeTruthy()
   expect(fetch.mock.calls.filter(([, init]) => init?.method === 'PUT')).toHaveLength(1)
 })
+
+test('links validation error and moves focus to title input on blank submit', async () => {
+  mockFetch(path => {
+    if (path === '/api/goals') return []
+    throw new Error(`Unexpected request: ${path}`)
+  })
+  const user = userEvent.setup()
+
+  render(<GoalsPage />)
+  await user.click(await screen.findByRole('button', { name: '新建目标' }))
+  const dialog = screen.getByRole('dialog', { name: '新建目标' })
+  const titleInput = within(dialog).getByLabelText('标题')
+  expect(titleInput.getAttribute('autocomplete')).toBe('off')
+  await user.type(titleInput, '   ')
+  await user.click(within(dialog).getByRole('button', { name: '添加' }))
+
+  const alert = within(dialog).getByRole('alert')
+  expect(alert.id).toBe('goals-form-error')
+  expect(alert.textContent).toBe('请填写标题')
+  expect(titleInput.getAttribute('aria-invalid')).toBe('true')
+  expect(titleInput.getAttribute('aria-describedby')).toBe('goals-form-error')
+  expect(document.activeElement).toBe(titleInput)
+
+  await user.type(titleInput, '读完一本书')
+  expect(titleInput.getAttribute('aria-invalid')).toBe('false')
+  expect(within(dialog).queryByRole('alert')).toBeNull()
+})
+
+test('opens new goal dialog with N shortcut only when idle without load errors', async () => {
+  let fail = true
+  mockFetch(path => {
+    if (fail) throw new Error('offline')
+    if (path === '/api/goals') return [goal]
+    throw new Error(`Unexpected request: ${path}`)
+  })
+  const user = userEvent.setup()
+
+  render(<GoalsPage />)
+  expect(await screen.findByRole('alert')).toBeTruthy()
+  await user.keyboard('n')
+  expect(screen.queryByRole('dialog')).toBeNull()
+
+  fail = false
+  await user.click(screen.getByRole('button', { name: '重试' }))
+  expect(await screen.findByRole('heading', { name: '学习数据库' })).toBeTruthy()
+
+  fireEvent.keyDown(window, { key: 'n', ctrlKey: true })
+  expect(screen.queryByRole('dialog')).toBeNull()
+
+  await user.keyboard('n')
+  expect(screen.getByRole('dialog', { name: '新建目标' })).toBeTruthy()
+})

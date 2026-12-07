@@ -1,4 +1,4 @@
-import { useEffect, useState, type MouseEventHandler, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type MouseEventHandler, type ReactNode } from 'react'
 import { ArrowUpRight } from 'lucide-react'
 import { motion } from 'motion/react'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
@@ -74,6 +74,11 @@ export function ModulePage({ kind, title, summary, action, loading, error, notic
   const [visibleNotice, setVisibleNotice] = useState(notice)
   const [noticeSeq, setNoticeSeq] = useState(0)
   const [noticePaused, setNoticePaused] = useState(false)
+  const onNoticeDismissRef = useRef(onNoticeDismiss)
+
+  useEffect(() => {
+    onNoticeDismissRef.current = onNoticeDismiss
+  })
 
   useEffect(() => {
     setVisibleNotice(notice)
@@ -92,10 +97,10 @@ export function ModulePage({ kind, title, summary, action, loading, error, notic
     const timer = window.setTimeout(() => {
       setVisibleNotice('')
       setNoticePaused(false)
-      onNoticeDismiss?.()
+      onNoticeDismissRef.current?.()
     }, 6000)
     return () => window.clearTimeout(timer)
-  }, [visibleNotice, noticePaused, onNoticeDismiss])
+  }, [visibleNotice, noticePaused, noticeSeq])
 
   return (
     <div className={`module-page module-${kind}`}>

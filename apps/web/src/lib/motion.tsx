@@ -21,10 +21,6 @@ export function useSafeReducedMotion(): boolean {
       query.addEventListener('change', onChange)
       return () => query.removeEventListener('change', onChange)
     }
-    if (typeof query.addListener === 'function') {
-      query.addListener(onChange)
-      return () => query.removeListener(onChange)
-    }
   }, [])
 
   return reduced
@@ -124,17 +120,14 @@ const rollingVariants = {
   enter: (dir: 1 | -1) => ({
     y: dir > 0 ? '62%' : '-62%',
     opacity: 0,
-    filter: 'blur(2px)',
   }),
   center: {
     y: '0%',
     opacity: 1,
-    filter: 'blur(0px)',
   },
   exit: (dir: 1 | -1) => ({
     y: dir > 0 ? '-62%' : '62%',
     opacity: 0,
-    filter: 'blur(2px)',
   }),
 }
 

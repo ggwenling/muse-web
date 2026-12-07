@@ -7,9 +7,16 @@ import { disconnectGmail, dismissGmailSuggestion, getGmailStatus, scanGmail } fr
 import '@/gmail.css'
 
 const callbackMessages: Record<string, string> = {
-  connected: '已连接 Gmail',
   denied: '已取消 Gmail 授权',
   error: 'Gmail 授权未完成，请重试',
+  state_error: 'Gmail 授权会话已失效，请在原标签页重新连接。',
+  google_error: 'Google 未返回有效的授权，请重新连接。',
+  client_error: 'Google 拒绝了站点的 OAuth 客户端凭据，请检查部署配置。',
+  token_error: 'Google 未能完成 Gmail 授权交换，请重试。',
+  scope_error: 'Google 返回的权限与 Gmail 只读权限不一致，请重新连接。',
+  refresh_error: 'Google 未提供 Gmail 刷新凭据，请重新连接。',
+  profile_error: '无法读取 Gmail 账户资料，请检查 Gmail API 配置。',
+  storage_error: '站点未能保存 Gmail 连接，请重试。',
 }
 
 interface GmailDiscoveryProps {
@@ -24,10 +31,10 @@ export function GmailDiscovery({ hidden, accepted, onReview }: GmailDiscoveryPro
   const [pending, setPending] = useState<'scan' | 'dismiss' | 'disconnect' | null>(null)
   const [consent, setConsent] = useState(false)
   const [error, setError] = useState('')
-  const [notice, setNotice] = useState(() => {
-    const outcome = new URLSearchParams(window.location.search).get('gmail')
-    return outcome && Object.hasOwn(callbackMessages, outcome) ? callbackMessages[outcome] : ''
-  })
+  const [initialOutcome] = useState(() => new URLSearchParams(window.location.search).get('gmail'))
+  const [notice, setNotice] = useState(() =>
+    initialOutcome && Object.hasOwn(callbackMessages, initialOutcome) ? callbackMessages[initialOutcome] : ''
+  )
 
   useEffect(() => {
     const url = new URL(window.location.href)
@@ -52,6 +59,7 @@ export function GmailDiscovery({ hidden, accepted, onReview }: GmailDiscoveryPro
       }
     } catch (cause) {
       if (!signal?.aborted) {
+        setNotice('')
         setError(cause instanceof ApiError && cause.status === 401
           ? 'Gmail 授权已失效，请断开后重新连接。'
           : '扫描失败，请重试')
@@ -66,12 +74,15 @@ export function GmailDiscovery({ hidden, accepted, onReview }: GmailDiscoveryPro
     void getGmailStatus(controller.signal).then(result => {
       if (controller.signal.aborted || result?.configured !== true) return
       setStatus(result)
-      if (result.connectedEmail) void scan(false, controller.signal)
+      if (result.connectedEmail) {
+        if (initialOutcome === 'connected') setNotice('已连接 Gmail')
+        void scan(false, controller.signal)
+      }
     }).catch(() => {
       // Gmail availability must not interrupt the subscription page.
     })
     return () => controller.abort()
-  }, [scan])
+  }, [initialOutcome, scan])
 
   async function dismiss(event: MouseEvent<HTMLButtonElement>, suggestion: GmailSuggestion) {
     const button = event.currentTarget

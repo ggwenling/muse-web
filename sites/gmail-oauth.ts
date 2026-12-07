@@ -6,6 +6,22 @@ export interface GmailOAuthEnv {
   MUSE_GMAIL_ENCRYPTION_KEY?: string
 }
 
+type GmailOAuthCallbackStep = 'state' | 'google_return' | 'token_exchange' | 'token_scope' | 'token_missing_refresh' | 'profile'
+type GmailOAuthProviderReason = 'access_denied' | 'invalid_client' | 'invalid_grant' | 'redirect_uri_mismatch' |
+  'unauthorized_client' | 'service_disabled' | 'scope_insufficient'
+
+export class GmailOAuthCallbackError extends HttpError {
+  constructor(
+    status: number,
+    message: string,
+    readonly step: GmailOAuthCallbackStep,
+    readonly providerStatus?: number,
+    readonly providerReason?: GmailOAuthProviderReason,
+  ) {
+    super(status, message)
+  }
+}
+
 const callbackPath = '/api/gmail/callback'
 const readonlyScope = 'https://www.googleapis.com/auth/gmail.readonly'
 const authorizationEndpoint = 'https://accounts.google.com/o/oauth2/v2/auth'
@@ -23,6 +39,20 @@ const encoder = new TextEncoder()
 const decoder = new TextDecoder()
 const noncePattern = /^[A-Za-z0-9_-]{43}$/
 const invalidState = 'Gmail connection expired or invalid. Start again.'
+const permissionDenied = 'Gmail read-only permission was not granted'
+const knownProviderReasons = new Map<string, GmailOAuthProviderReason>([
+  ['access_denied', 'access_denied'],
+  ['invalid_client', 'invalid_client'],
+  ['invalid_grant', 'invalid_grant'],
+  ['redirect_uri_mismatch', 'redirect_uri_mismatch'],
+  ['unauthorized_client', 'unauthorized_client'],
+  ['service_disabled', 'service_disabled'],
+  ['SERVICE_DISABLED', 'service_disabled'],
+  ['accessNotConfigured', 'service_disabled'],
+  ['scope_insufficient', 'scope_insufficient'],
+  ['ACCESS_TOKEN_SCOPE_INSUFFICIENT', 'scope_insufficient'],
+  ['insufficientPermissions', 'scope_insufficient'],
+])
 
 export function isGmailConfigured(env: GmailOAuthEnv): env is Required<GmailOAuthEnv> {
   return Boolean(env.MUSE_GMAIL_OAUTH_CLIENT_ID?.trim() && env.MUSE_GMAIL_OAUTH_CLIENT_SECRET?.trim() &&
@@ -82,7 +112,7 @@ function tokenValue(value: unknown): value is string {
 
 async function providerFetch(fetcher: typeof fetch, url: string, options: RequestInit = {}) {
   try {
-    return await fetcher(new URL(url), { ...options, redirect: 'error', signal: AbortSignal.timeout(10_000) })
+    return await fetcher(new URL(url), { ...options, redirect: 'manual', signal: AbortSignal.timeout(10_000) })
   } catch {
     throw new HttpError(502, 'Google Gmail service is unavailable')
   }
@@ -96,17 +126,40 @@ async function responseObject(response: Response) {
   }
 }
 
+function knownReason(value: unknown) {
+  return typeof value === 'string' ? knownProviderReasons.get(value) : undefined
+}
+
+function providerReason(payload: Record<string, unknown> | undefined) {
+  const error = payload?.error
+  if (typeof error === 'string') return knownReason(error)
+  const details = asObject(error)
+  for (const entries of [details?.details, details?.errors]) {
+    if (!Array.isArray(entries)) continue
+    for (const entry of entries) {
+      const reason = knownReason(asObject(entry)?.reason)
+      if (reason) return reason
+    }
+  }
+}
+
+async function callbackRequest(step: 'token_exchange' | 'profile', request: Promise<Response>) {
+  try {
+    return await request
+  } catch {
+    throw new GmailOAuthCallbackError(502, 'Google Gmail service is unavailable', step)
+  }
+}
+
 function postForm(fetcher: typeof fetch, url: string, form: Record<string, string>) {
   return providerFetch(fetcher, url, {
     method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(form),
   })
 }
 
-function checkScope(payload: Record<string, unknown> | undefined) {
+function hasReadonlyScope(payload: Record<string, unknown> | undefined) {
   const scope = payload?.scope
-  if (scope !== undefined && (typeof scope !== 'string' || scope.trim() !== readonlyScope)) {
-    throw new HttpError(403, 'Gmail read-only permission was not granted')
-  }
+  return scope === undefined || (typeof scope === 'string' && scope.trim() === readonlyScope)
 }
 
 export async function startGmailOAuth(url: URL, sessionBinding: string, env: GmailOAuthEnv) {
@@ -134,45 +187,68 @@ export async function startGmailOAuth(url: URL, sessionBinding: string, env: Gma
 
 export async function finishGmailOAuth(request: Request, url: URL, sessionBinding: string, env: GmailOAuthEnv, fetcher = fetch):
 Promise<{ email: string; sealedRefreshToken: string }> {
-  const redirectUri = callbackUri(url, sessionBinding)
-  if (request.method !== 'GET' || url.pathname !== callbackPath) throw new HttpError(400, invalidState)
-  const { key, clientId, clientSecret } = await configuration(env)
+  let redirectUri: string
+  let auth: Awaited<ReturnType<typeof configuration>>
+  try {
+    redirectUri = callbackUri(url, sessionBinding)
+    if (request.method !== 'GET' || url.pathname !== callbackPath) throw new HttpError(400, invalidState)
+    auth = await configuration(env)
+  } catch (error) {
+    if (error instanceof HttpError) throw new GmailOAuthCallbackError(error.status, error.message, 'state')
+    throw new GmailOAuthCallbackError(500, 'Gmail connection is unavailable', 'state')
+  }
+  const { key, clientId, clientSecret } = auth
   const states = url.searchParams.getAll('state')
   const cookies = request.headers.get('Cookie')?.split(';').map(cookie => cookie.trim())
     .filter(cookie => cookie.startsWith(`${cookieName}=`))
-  if (states.length !== 1 || !noncePattern.test(states[0]) || cookies?.length !== 1) throw new HttpError(400, invalidState)
+  if (states.length !== 1 || !noncePattern.test(states[0]) || cookies?.length !== 1) {
+    throw new GmailOAuthCallbackError(400, invalidState, 'state')
+  }
 
   let pending: Record<string, unknown> | undefined
   try {
     const plaintext = await unseal(cookies[0].slice(cookieName.length + 1), key, stateContext(redirectUri, sessionBinding))
     pending = asObject(JSON.parse(plaintext))
   } catch {
-    throw new HttpError(400, invalidState)
+    throw new GmailOAuthCallbackError(400, invalidState, 'state')
   }
   if (pending?.state !== states[0] || typeof pending.expiresAt !== 'number' || pending.expiresAt <= Date.now() ||
     typeof pending.verifier !== 'string' || !noncePattern.test(pending.verifier)) {
-    throw new HttpError(400, invalidState)
+    throw new GmailOAuthCallbackError(400, invalidState, 'state')
   }
   const codes = url.searchParams.getAll('code')
   if (url.searchParams.has('error') || codes.length !== 1 || !tokenValue(codes[0])) {
-    throw new HttpError(400, 'Gmail authorization was not completed')
+    throw new GmailOAuthCallbackError(400, 'Gmail authorization was not completed', 'google_return', undefined,
+      knownReason(url.searchParams.get('error')))
   }
 
-  const exchange = await postForm(fetcher, tokenEndpoint, {
+  const exchange = await callbackRequest('token_exchange', postForm(fetcher, tokenEndpoint, {
     grant_type: 'authorization_code', code: codes[0], redirect_uri: redirectUri, code_verifier: pending.verifier,
     client_id: clientId, client_secret: clientSecret,
-  })
-  if (!exchange.ok) throw new HttpError(502, 'Google did not complete Gmail authorization')
+  }))
   const tokens = await responseObject(exchange)
-  checkScope(tokens)
-  if (!tokenValue(tokens?.access_token) || !tokenValue(tokens?.refresh_token)) {
-    throw new HttpError(502, 'Google did not complete Gmail authorization')
+  if (!exchange.ok) {
+    throw new GmailOAuthCallbackError(502, 'Google did not complete Gmail authorization', 'token_exchange',
+      exchange.status, providerReason(tokens))
+  }
+  if (!hasReadonlyScope(tokens)) throw new GmailOAuthCallbackError(403, permissionDenied, 'token_scope', exchange.status)
+  if (!tokenValue(tokens?.access_token)) {
+    throw new GmailOAuthCallbackError(502, 'Google did not complete Gmail authorization', 'token_exchange', exchange.status)
+  }
+  if (!tokenValue(tokens.refresh_token)) {
+    throw new GmailOAuthCallbackError(502, 'Google did not complete Gmail authorization', 'token_missing_refresh', exchange.status)
   }
 
-  const profile = await providerFetch(fetcher, profileEndpoint, { headers: { Authorization: `Bearer ${tokens.access_token}` } })
-  const email = profile.ok ? (await responseObject(profile))?.emailAddress : undefined
+  const profile = await callbackRequest('profile', providerFetch(fetcher, profileEndpoint, {
+    headers: { Authorization: `Bearer ${tokens.access_token}` },
+  }))
+  const account = await responseObject(profile)
+  if (!profile.ok) {
+    throw new GmailOAuthCallbackError(502, 'Google did not return a Gmail account', 'profile', profile.status, providerReason(account))
+  }
+  const email = account?.emailAddress
   if (typeof email !== 'string' || !/^[^\s@\x00-\x1f\x7f]+@[^\s@\x00-\x1f\x7f]+$/.test(email)) {
-    throw new HttpError(502, 'Google did not return a Gmail account')
+    throw new GmailOAuthCallbackError(502, 'Google did not return a Gmail account', 'profile', profile.status)
   }
   return { email, sealedRefreshToken: await seal(tokens.refresh_token, key, refreshContext) }
 }
@@ -196,7 +272,7 @@ export async function refreshGmailAccess(sealedRefreshToken: string, env: GmailO
     if (tokens?.error === 'invalid_grant') throw new HttpError(401, 'Gmail connection expired. Connect again.')
     throw new HttpError(502, 'Google could not refresh Gmail access')
   }
-  checkScope(tokens)
+  if (!hasReadonlyScope(tokens)) throw new HttpError(403, permissionDenied)
   if (!tokenValue(tokens?.access_token)) throw new HttpError(502, 'Google could not refresh Gmail access')
   return tokens.access_token
 }

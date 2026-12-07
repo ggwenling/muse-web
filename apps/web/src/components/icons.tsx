@@ -55,28 +55,10 @@ export function CalendarIcon(props: IconProps) {
   )
 }
 
-export function SearchIcon(props: IconProps) {
-  return (
-    <svg {...base(props)}>
-      <circle cx="11" cy="11" r="7" />
-      <path d="m20 20-3.5-3.5" />
-    </svg>
-  )
-}
-
 export function PlusIcon(props: IconProps) {
   return (
     <svg {...base(props)}>
       <path d="M12 5v14M5 12h14" />
-    </svg>
-  )
-}
-
-export function BellIcon(props: IconProps) {
-  return (
-    <svg {...base(props)}>
-      <path d="M18 9a6 6 0 1 0-12 0c0 6-2.5 7-2.5 7h17S18 15 18 9" />
-      <path d="M10 20a2.2 2.2 0 0 0 4 0" />
     </svg>
   )
 }
@@ -87,14 +69,6 @@ export function WalletIcon(props: IconProps) {
       <path d="M2 10V7.5a3 3 0 0 1 2.4-2.9l11.1-2.1a3 3 0 0 1 3.5 2.9V7" />
       <rect x="2" y="7" width="20" height="14" rx="3" />
       <circle cx="18" cy="14" r="1.8" fill="currentColor" stroke="none" />
-    </svg>
-  )
-}
-
-export function ChevronRightIcon(props: IconProps) {
-  return (
-    <svg {...base(props)}>
-      <path d="m9 5 7 7-7 7" />
     </svg>
   )
 }

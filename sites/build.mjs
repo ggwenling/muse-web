@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs'
 import { cp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { extname, join, relative, sep } from 'node:path'
 import { build } from 'esbuild'
@@ -21,9 +22,11 @@ for (const entry of await readdir(webRoot, { recursive: true, withFileTypes: tru
 assets['/'] = assets['/index.html']
 
 await rm('dist', { recursive: true, force: true })
-await mkdir('dist/.openai', { recursive: true })
 await mkdir('dist/server', { recursive: true })
-await cp('.openai/hosting.json', 'dist/.openai/hosting.json')
+if (existsSync('.openai/hosting.json')) {
+  await mkdir('dist/.openai', { recursive: true })
+  await cp('.openai/hosting.json', 'dist/.openai/hosting.json')
+}
 await writeFile('dist/server/wrangler.json', JSON.stringify({
   name: 'muse-web',
   main: 'index.js',

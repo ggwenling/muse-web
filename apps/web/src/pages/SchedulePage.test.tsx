@@ -102,7 +102,7 @@ test('creates a manual reminder and shows it in the list', async () => {
     expect(screen.getByText('交水电费')).toBeTruthy()
   })
 
-  await user.click(screen.getByRole('button', { name: '+ 添加提醒' }))
+  await user.click(screen.getByRole('button', { name: '添加提醒' }))
   const dialog = screen.getByRole('dialog', { name: '添加提醒' })
   await user.type(within(dialog).getByLabelText('提醒内容'), '体检')
   expect(screen.getByText('选择日期').getAttribute('aria-hidden')).toBe('true')

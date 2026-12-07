@@ -14,6 +14,8 @@
     @apply bg-background;
     font-family: var(--font-body);
     scrollbar-color: rgb(var(--input)) rgb(var(--background));
+    scrollbar-gutter: stable;
+    scroll-padding-bottom: calc(6rem + env(safe-area-inset-bottom, 0px));
     text-underline-offset: 3px;
   }
 

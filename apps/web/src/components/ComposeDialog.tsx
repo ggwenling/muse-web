@@ -16,6 +16,15 @@ interface ComposeDialogProps {
   children: ReactNode
 }
 
+function supportsNativeClosedBy(): boolean {
+  return typeof HTMLDialogElement !== 'undefined' && 'closedBy' in HTMLDialogElement.prototype
+}
+
+function isOutsideDialog(dialog: HTMLDialogElement, clientX: number, clientY: number): boolean {
+  const rect = dialog.getBoundingClientRect()
+  return clientX < rect.left || clientX > rect.right || clientY < rect.top || clientY > rect.bottom
+}
+
 export function ComposeDialog({
   open, title, submitting, noValidate, submitLabel = '添加', submittingLabel = '添加中…',
   closeLabel = '取消添加', fallbackFocus, onDismiss, onSubmit, children,
@@ -63,18 +72,30 @@ export function ComposeDialog({
       ref={dialog}
       aria-labelledby={titleId}
       className="compose-dialog"
-      closedby={submitting ? 'none' : undefined}
+      closedby={submitting ? 'none' : 'any'}
       onTransitionEnd={event => {
         if (!open && event.target === event.currentTarget) setRendered(false)
       }}
       onPointerDown={event => {
-        backdropPress.current = event.target === event.currentTarget
+        if (supportsNativeClosedBy()) {
+          backdropPress.current = false
+          return
+        }
+        backdropPress.current =
+          event.target === event.currentTarget &&
+          isOutsideDialog(event.currentTarget, event.clientX, event.clientY)
       }}
       onClick={event => {
-        if (backdropPress.current && event.target === event.currentTarget && !submitting) {
+        const startedOnBackdrop = backdropPress.current
+        backdropPress.current = false
+        if (supportsNativeClosedBy() || submitting || !startedOnBackdrop) return
+        if (event.detail === 0 && event.clientX === 0 && event.clientY === 0) return
+        if (
+          event.target === event.currentTarget &&
+          isOutsideDialog(event.currentTarget, event.clientX, event.clientY)
+        ) {
           onDismiss()
         }
-        backdropPress.current = false
       }}
       onClose={event => {
         if (!open || event.currentTarget.open) return

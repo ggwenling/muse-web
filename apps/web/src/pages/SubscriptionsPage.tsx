@@ -98,7 +98,7 @@ export function SubscriptionsPage({ initialCreate = false }: { initialCreate?: b
         getMonthlyTotal(controller.signal),
       ])
       if (currentRequest !== loadRequest.current || controller.signal.aborted) return
-      setSubscriptions([...items].sort(sortSubscriptions))
+      setSubscriptions(items.toSorted(sortSubscriptions))
       setTotal(monthly)
     } catch (error) {
       if (currentRequest !== loadRequest.current || isAbortError(error)) return
@@ -136,7 +136,7 @@ export function SubscriptionsPage({ initialCreate = false }: { initialCreate?: b
   async function handleCreate(values: SubscriptionInput) {
     const created = await createSubscription(values)
     const message = `已添加 ${created.name}`
-    setSubscriptions(previous => [...previous, created].sort(sortSubscriptions))
+    setSubscriptions(previous => [...previous, created].toSorted(sortSubscriptions))
     setJustChangedId(created.id)
     closeForm()
     setNotice(message)
@@ -154,7 +154,7 @@ export function SubscriptionsPage({ initialCreate = false }: { initialCreate?: b
     if (form?.kind !== 'edit') return
     const updated = await updateSubscription(form.subscription.id, values)
     setSubscriptions(previous =>
-      previous.map(item => (item.id === updated.id ? updated : item)).sort(sortSubscriptions),
+      previous.map(item => (item.id === updated.id ? updated : item)).toSorted(sortSubscriptions),
     )
     setJustChangedId(updated.id)
     closeForm()
@@ -191,7 +191,7 @@ export function SubscriptionsPage({ initialCreate = false }: { initialCreate?: b
   return (
     <ModulePage kind="subscriptions" title="订阅" loading={loading} error={error} notice={notice} onNoticeDismiss={() => setNotice('')} onRetry={() => void load()}
       summary={`共 ${subscriptions.length} 项订阅，${active} 项使用中`}
-      action={<Button ref={addButton} type="button" aria-label="+ 添加订阅" className={form ? 'hidden' : 'module-add'}
+      action={<Button ref={addButton} type="button" hidden={Boolean(form)} className={form ? 'hidden' : 'module-add'}
         onClick={event => openForm({ kind: 'create' }, event.currentTarget)}><PlusIcon />添加订阅</Button>}>
       <div className={`module-layout ${form ? 'is-editing' : ''}`}>
         <div className="module-records">
@@ -238,8 +238,9 @@ export function SubscriptionsPage({ initialCreate = false }: { initialCreate?: b
                         </div>
                         <div className="record-actions">
                           <Button variant="ghost" type="button" className="row-action"
+                            aria-label={`编辑订阅「${item.name}」`}
                             onClick={event => openForm({ kind: 'edit', subscription: item }, event.currentTarget)}>编辑</Button>
-                          <DeleteAction confirming={confirmDeleteId === item.id} onConfirming={value => setConfirmDeleteId(value ? item.id : null)}
+                          <DeleteAction label={`删除订阅「${item.name}」`} confirming={confirmDeleteId === item.id} onConfirming={value => setConfirmDeleteId(value ? item.id : null)}
                             onDelete={() => handleDelete(item.id, item.name)} />
                         </div>
                       </motion.li>

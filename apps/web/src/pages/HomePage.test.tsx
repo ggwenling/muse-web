@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, test, vi } from 'vitest'
 import type { DashboardData } from '@/lib/api'
@@ -55,6 +55,7 @@ test('renders real counts and spend, then switches the overview to this week', a
   const user = userEvent.setup()
   render(<HomePage onNavigate={() => {}} />)
   const overview = screen.getByRole('region', { name: '今日概览' })
+  expect(overview.querySelector('.home-metrics')?.hasAttribute('aria-live')).toBe(false)
   expect(await within(overview).findByRole('button', { name: '1 未完成待办' })).toBeTruthy()
   expect(within(overview).getByRole('button', { name: '1 待处理提醒' })).toBeTruthy()
   expect(within(overview).getByRole('button', { name: '1 生效订阅' })).toBeTruthy()
@@ -202,4 +203,39 @@ test('notes that the monthly total is incomplete when exchange rates are missing
   mockHome({ '/api/dashboard': { ...dashboard, monthlyTotalComplete: false } })
   render(<HomePage onNavigate={() => {}} />)
   await waitFor(() => expect(screen.getByText(/汇率暂不可用/)).toBeTruthy())
+})
+
+test('keeps the account menu mounted during pointer interaction when blur has null relatedTarget', async () => {
+  mockHome({ '/auth/session': { email: 'owner@example.test' } })
+  const user = userEvent.setup()
+  render(<HomePage onNavigate={() => {}} />)
+  const avatar = await screen.findByRole('button', { name: '账号' })
+  await user.click(avatar)
+
+  const logout = screen.getByRole('button', { name: '退出登录' })
+  fireEvent.pointerDown(logout)
+  fireEvent.mouseDown(logout)
+  fireEvent.blur(avatar, { relatedTarget: null })
+  expect(avatar.getAttribute('aria-expanded')).toBe('true')
+  expect(screen.getByRole('button', { name: '退出登录' })).toBeTruthy()
+  fireEvent.mouseUp(window)
+  fireEvent.pointerUp(window)
+
+  const email = screen.getByText('owner@example.test')
+  fireEvent.pointerDown(email)
+  fireEvent.mouseDown(email)
+  fireEvent.blur(avatar, { relatedTarget: null })
+  expect(avatar.getAttribute('aria-expanded')).toBe('true')
+  expect(screen.getByText('owner@example.test')).toBeTruthy()
+  fireEvent.mouseUp(window)
+  fireEvent.pointerUp(window)
+
+  fireEvent.pointerDown(document.body)
+  expect(avatar.getAttribute('aria-expanded')).toBe('false')
+
+  // Opening via pointer click must not leave pointerInside stuck true on subsequent non-pointer blur.
+  await user.click(avatar)
+  expect(avatar.getAttribute('aria-expanded')).toBe('true')
+  fireEvent.blur(avatar, { relatedTarget: null })
+  expect(avatar.getAttribute('aria-expanded')).toBe('false')
 })

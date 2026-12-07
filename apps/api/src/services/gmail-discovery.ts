@@ -61,7 +61,7 @@ function amount(text: string): number | undefined {
 }
 
 function pricesIn(lines: string[]): Money[] {
-  const expression = new RegExp(`(?<![A-Z])(${currencyToken})\\s*(?:[$¥￥]\\s*)?(${priceNumber})|(${priceNumber})\\s*(${currencyToken})(?![A-Z])`, 'gi')
+  const expression = new RegExp(`(?<![A-Za-z])(${currencyToken})\\s*(?:[$¥￥]\\s*)?(${priceNumber})|(${priceNumber})\\s*(${currencyToken})(?![A-Za-z])`, 'g')
   const distinct = new Map<string, Money>()
   for (const line of lines) {
     for (const [, before, after, trailingAmount, trailingCurrency] of line.matchAll(expression)) {
@@ -205,8 +205,12 @@ async function gmailJson<T>(url: URL, accessToken: string, fetcher: typeof fetch
   throw new HttpError(502, 'Gmail scan is temporarily unavailable')
 }
 
+export function isValidGeminiModel(model: string): boolean {
+  return model.length <= 78 && /^gemini-[a-z0-9-]+(?:\.[a-z0-9-]+)*$/.test(model)
+}
+
 async function modelFields(evidence: Evidence, gemini: Gemini, fetcher: typeof fetch) {
-  if (!/^gemini-[a-z0-9][a-z0-9.-]{0,70}$/.test(gemini.model)) return
+  if (!isValidGeminiModel(gemini.model)) return
   const { prices, cycles, renewalDates } = evidence
   try {
     const response = await fetcher(`https://aiplatform.googleapis.com/v1/publishers/google/models/${gemini.model}:generateContent`, {
